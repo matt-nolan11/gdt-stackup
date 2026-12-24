@@ -171,3 +171,20 @@ test('validation reports every problem with its location', () => {
   assert.throws(() => analyzeProject(q), (e: unknown) => e instanceof ProjectError && /unknown fastener "M7"/.test(e.message));
   for (const junk of [null, [], 3, {}, { schemaVersion: 1, name: 'x', units: 'mm', parts: [null] }]) assert.ok(validateProject(junk).length > 0);
 });
+
+test('a floating joint can be set to check each part alone', () => {
+  const p = load('2-floating-pattern'), m = p.mates![0] as any;
+  p.parts[0]!.patterns![0]!.position.tolerance = 0.7; p.parts[1]!.patterns![0]!.position.tolerance = 0.4;
+  const shared = analyzeProject(p).patterns[0]!;
+  assert.deepEqual([shared.pass, shared.sharesClearance], [true, true]); near(shared.pairs[0]!.ownMargins![0], -0.1); near(shared.pairs[0]!.ownMargins![1], 0.2);
+  m.checkEachPart = true;
+  const alone = analyzeProject(p).patterns[0]!;
+  assert.deepEqual([alone.pass, alone.sharesClearance, alone.eachPart], [false, false, true]);
+  near(alone.pairs[0]!.minFirstHole, 6.7); near(alone.pairs[0]!.maxFirstTolerance, 0.6);
+});
+test('names may contain spaces but not the characters references are built from', () => {
+  const p = load('1-size-fits') as any;
+  p.parts[0].id = 'Main hub'; for (const m of p.mates) m.a = 'Main hub.bore';
+  assert.deepEqual(validateProject(p), []);
+  for (const bad of ['a.b', 'a:b', 'a/b', 'a~b', ' a', '', 7]) { p.parts[0].id = bad; assert.ok(validateProject(p).length > 0, String(bad)); }
+});

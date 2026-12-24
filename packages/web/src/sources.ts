@@ -7,6 +7,7 @@ let owner: HTMLElement | null = null, pinned = false, timer = 0;
 
 const links = (s: Source) => h('ul', { class: 'links' }, ...s.links.map((l) => h('li', {}, h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.label))));
 
+export const closeSources = () => hide();
 function hide(refocus = false): void {
   clearTimeout(timer);
   popup.hidden = true;
@@ -19,7 +20,7 @@ function show(button: HTMLElement, ids: SourceId[]): void {
   if (owner !== button) {
     owner?.setAttribute('aria-expanded', 'false');
     popup.replaceChildren(...ids.map((id) => h('section', {}, h('h4', {}, SOURCES[id].standard), h('p', {}, `${SOURCES[id].provides}.`), links(SOURCES[id]))),
-      h('a', { class: 'more', href: '#sources', onclick: () => hide() }, 'How these were checked'));
+      h('a', { class: 'more', href: '#sources', onclick: (e: Event) => { e.preventDefault(); hide(); document.dispatchEvent(new Event('sources')); } }, 'How these were checked'));
     button.after(popup); // next in tab order after its icon
     owner = button;
   }

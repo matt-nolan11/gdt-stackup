@@ -11,19 +11,34 @@
 <body>
   <header class="bar">
     <a class="brand" href="#top">GD&amp;T stack-up</a>
+    <div class="views" role="group" aria-label="View">
+      <button id="edit" type="button">Edit</button>
+      <button id="results" type="button">Results</button>
+    </div>
     <div class="tools">
-      <label class="pick"><span>Example</span> <select id="example"></select></label>
+      <button id="undo" type="button">Undo</button>
+      <button id="redo" type="button">Redo</button>
+      <details id="menu" class="menu">
+        <summary>File</summary>
+        <div class="sheet">
+          <button id="new" type="button">New project</button>
+          <button id="open" type="button">Open project file</button>
+          <button id="save" type="button">Save project file</button>
+          <button id="excel" type="button">Export Excel report</button>
+          <button id="pdf" type="button">Export PDF report</button>
+          <h2>Examples</h2>
+          <div id="examples"></div>
+        </div>
+      </details>
       <input id="file" type="file" accept=".json,application/json" hidden>
-      <button id="open" type="button">Open project</button>
-      <button id="excel" type="button" class="main">Export Excel</button>
-      <button id="pdf" type="button" class="main">Export PDF</button>
     </div>
   </header>
   <main id="top"></main>
   <footer>
-    <p>Projects are read and calculated on your device. Nothing is uploaded.</p>
+    <p>Projects stay on your device and are kept in this browser. Save a file to keep a copy.</p>
     <p><a href="https://github.com/matt-nolan11/gdt-stackup">Code on GitHub</a></p>
   </footer>
+  <div id="toast" class="toast" role="status" hidden></div>
   <p id="status" role="status" class="hidden-text"></p>
   <script type="module" src="/src/main.ts"></script>
 </body>

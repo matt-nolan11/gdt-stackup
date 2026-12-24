@@ -3,6 +3,8 @@ import { h, svg } from './dom.ts';
 import { sourceIcon, sourceList } from './sources.ts';
 
 const verdict = (p: boolean | undefined) => p !== undefined && h('strong', { class: p ? 'pass' : 'fail' }, p ? 'Pass' : 'Fail');
+/** Floating joints that pass only by sharing clearance say so. */
+const jointVerdict = (p: PatternResult) => (p.pass && p.sharesClearance ? h('strong', { class: 'shared' }, 'Passes by sharing clearance') : verdict(p.pass));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Num = (v: number) => string;
 
@@ -37,7 +39,7 @@ function fits(r: ProjectResult, n: Num): HTMLElement {
 }
 
 function pattern(p: PatternResult, n: Num): HTMLElement {
-  return h('article', { class: 'item' }, h('div', { class: 'item-head' }, h('h3', {}, p.name), verdict(p.pass)),
+  return h('article', { class: 'item' }, h('div', { class: 'item-head' }, h('h3', {}, p.name), jointVerdict(p)),
     h('p', {}, `${cap(p.case)} joint, ${p.count} of `, h('span', { class: 'table-size' }, p.fastener, sourceIcon(p.fastenerSources, p.fastener)), `maximum diameter ${n(p.fastenerMax)}`),
     ...p.pairs.map((q) => {
       const full = Math.max(q.used, q.available, 1e-12), w = (v: number) => `${(Math.max(0, v) / full) * 100}%`;
@@ -45,7 +47,7 @@ function pattern(p: PatternResult, n: Num): HTMLElement {
         h('p', {}, h('b', {}, q.first), ` position ${n(q.firstTolerance)}, hole ${n(q.firstHole)}`, ...from(q.firstLabel, q.firstSources)),
         h('p', {}, h('b', {}, q.second), ` position ${n(q.secondTolerance)}`, q.tiltFactor > 1 ? ` multiplied by ${q.tiltFactor.toFixed(3)} for tilt` : '', q.secondHole === undefined ? '' : `, hole ${n(q.secondHole)}`, ...from(q.secondLabel, q.secondSources)),
         svg('svg', { class: 'budget', role: 'img', 'aria-label': `Uses ${n(q.used)} of ${n(q.available)}` }, svg('rect', { class: 'room', width: w(q.available), height: '100%' }), svg('rect', { class: q.pass ? 'span' : 'span over', width: w(q.used), y: '25%', height: '50%' })),
-        h('dl', { class: 'facts' }, ...([['Tolerance used', q.used], ['Available', q.available], ['Margin', q.margin], ['Smallest hole that passes', q.minFirstHole]] as const).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, n(v))))));
+        h('dl', { class: 'facts' }, ...([['Tolerance used', q.used], ['Available', q.available], ['Margin', q.margin], ['Smallest hole that passes', q.minFirstHole], ...(q.ownMargins ? [[`${q.first} alone`, q.ownMargins[0]], [`${q.second} alone`, q.ownMargins[1]]] as [string, number][] : [])] as [string, number][]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, n(v))))));
     }), ...p.warnings.map((t) => h('p', { class: 'note' }, `${t}.`)));
 }
 

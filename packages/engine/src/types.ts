@@ -128,6 +128,8 @@ export interface BoltedMate {
   /** What locates the parts: decides which composite position segment governs fastener fit. */
   locatedBy?: 'pattern' | 'datums';
   float?: Float;
+  /** Floating joints: require H = F + T for each part alone, instead of letting parts share clearance. */
+  checkEachPart?: boolean;
   /** Share of the available tolerance suggested for the first pattern of a pair (in a fixed joint, the clearance pattern). Default 0.5. */
   splitRatio?: number;
 }

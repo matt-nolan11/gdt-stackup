@@ -2,7 +2,7 @@
 
 Part-centric fits, bolt patterns and tolerance stacks to ASME Y14.5-2018, in metric and inch.
 
-The web page opens a project file, shows the results and exports Excel and PDF reports. Projects are read and calculated in the browser and never uploaded. Editing parts in the page comes next; for now, write or script the project file.
+**Use it at [matt-nolan11.github.io/gdt-stackup](https://matt-nolan11.github.io/gdt-stackup/).** Build parts, features, bolt patterns and mates in the page, see results as you type, and export Excel and PDF reports. Projects stay on your device: they are kept in the browser, and you can save them as files. Stacks are not editable in the page yet; add them to the project file, as the examples do.
 
 ## Setup
 
@@ -41,6 +41,7 @@ New mate types can be added from outside with `registerMateType`. The project va
 `packages/engine/src/types.ts` documents every field, and `examples/` has one file per benchmark.
 
 - **Units:** set for the project, and overridden with `units` on a part or on a single feature, pattern or dimension. One part can mix inch and metric. Results are in the project's units.
+- **Names:** the `id` of each item is its name. Spaces are fine; `. : ~ / |` are not.
 - **References:** features and patterns are written `part.feature`. To use a part more than once, list `instances` and refer to those ids instead.
 - **Sizes:** `{min, max}`, `{nominal, upper, lower}` with signed deviations, `{nominal, class}` for ISO 286 (`H7`) or ANSI B4.1 (`RC4`), or `{clearanceFor, fit}` for a standard clearance hole.
 - **B4.1 fits:** give the same class to both features. Holes get its hole limits and pins its shaft limits.
@@ -57,7 +58,7 @@ New mate types can be added from outside with `registerMateType`. The project va
 - **Monte Carlo** gives the 0.135 and 99.865 percentiles. For radial stacks these are the tightest and widest points around the circumference, and free float is spread evenly. This can be wider than RSS.
 
 - **Excel reports** use live formulas for fits, bolt patterns, worst case and RSS. Monte Carlo is a stored result, and so is a worst case where contributors share a size.
-- **Floating joints** let two parts share their clearance. Y14.5 applies H = F + T to each part, so the result says when a joint passes only by sharing.
+- **Floating joints** let two parts share their clearance. Y14.5 applies H = F + T to each part, so the result says when a joint passes only by sharing. Set `checkEachPart` on the mate to fail those joints instead.
 
 ## Limits
 

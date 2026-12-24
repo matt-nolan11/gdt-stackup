@@ -16,24 +16,30 @@ const KEYS: Record<string, string[]> = {
   position: ['tolerance', 'modifier', 'lower'],
   instance: ['id', 'part'], fastener: ['id', 'name', 'units', 'size'],
   contact: ['id', 'name', 'type', 'a', 'b'], fit: ['id', 'name', 'type', 'a', 'b', 'float', 'limits'],
-  bolted: ['id', 'name', 'type', 'fastener', 'patterns', 'locatedBy', 'float', 'splitRatio'],
+  bolted: ['id', 'name', 'type', 'fastener', 'patterns', 'locatedBy', 'float', 'checkEachPart', 'splitRatio'],
   stack: ['id', 'name', 'direction', 'start', 'end', 'path', 'limits', 'distributions', 'rssFactor'],
 };
+
+/** Names double as ids. The excluded characters separate the parts of a reference. */
+export const ID_RULE = 'must be a name without . : ~ / or | and without spaces at the ends';
+export const validId = (v: unknown): v is string => typeof v === 'string' && v !== '' && v === v.trim() && !/[.:~/|\u0000-\u001f]/.test(v);
 
 /** Returns every problem found, or an empty list. */
 export function validateProject(input: unknown): Issue[] {
   const issues: Issue[] = [];
   const bad = (path: string, message: string) => void issues.push({ path, message });
+  const missing = (v: unknown, otherwise: string) => (v === undefined || v === '' || v === null ? 'is required' : otherwise);
   const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
   const num = (o: Obj, k: string, path: string, opt: { required?: boolean; min?: number; above?: number } = {}) => {
     const v = o[k];
-    if (v === undefined) { if (opt.required) bad(`${path}.${k}`, 'is required'); return; }
+    if (v === undefined || v === null) { if (opt.required || v === null) bad(`${path}.${k}`, 'is required'); return; }
     if (typeof v !== 'number' || !Number.isFinite(v)) bad(`${path}.${k}`, 'must be a number');
     else if (opt.above !== undefined && v <= opt.above) bad(`${path}.${k}`, `must be greater than ${opt.above}`);
     else if (opt.min !== undefined && v < opt.min) bad(`${path}.${k}`, `must be at least ${opt.min}`);
   };
   const one = (o: Obj, k: string, path: string, allowed: unknown[], required = true) => {
-    if (o[k] === undefined ? required : !allowed.includes(o[k])) bad(`${path}.${k}`, `must be one of ${allowed.join(', ')}`);
+    if (o[k] === undefined && required) bad(`${path}.${k}`, 'is required');
+    else if (o[k] !== undefined && !allowed.includes(o[k])) bad(`${path}.${k}`, `must be one of ${allowed.join(', ')}`);
   };
   const keys = (o: Obj, kind: string, path: string) => { for (const k of Object.keys(o)) if (!KEYS[kind]!.includes(k)) bad(`${path}.${k}`, 'is not a known field'); };
   const list = (o: Obj, k: string, path: string, required = false): [Obj, string][] => {
@@ -43,7 +49,7 @@ export function validateProject(input: unknown): Issue[] {
   };
   const ids = (items: [Obj, string][], seen = new Set<string>()) => {
     for (const [o, p] of items) {
-      if (typeof o.id !== 'string' || !/^[\w-]+$/.test(o.id)) bad(`${p}.id`, 'must use only letters, digits, _ and -');
+      if (!validId(o.id)) bad(`${p}.id`, ID_RULE);
       else if (seen.has(o.id)) bad(`${p}.id`, `"${o.id}" is already used`);
       else seen.add(o.id);
     }
@@ -55,9 +61,9 @@ export function validateProject(input: unknown): Issue[] {
     const shape = Object.keys(v).sort().join();
     if (!['max,min', 'lower,nominal,upper', 'class,nominal', 'clearanceFor', 'clearanceFor,fit'].includes(shape)) return bad(path, 'must be {min, max}, {nominal, upper, lower}, {nominal, class} or {clearanceFor, fit}');
     const before = issues.length;
-    for (const k of ['min', 'max', 'nominal', 'upper', 'lower']) num(v, k, path);
+    for (const k of ['min', 'max', 'nominal', 'upper', 'lower']) if (k in v) num(v, k, path, { required: true });
     if ('fit' in v) one(v, 'fit', path, ['close', 'normal', 'loose']);
-    for (const k of ['class', 'clearanceFor']) if (k in v && typeof v[k] !== 'string') bad(`${path}.${k}`, 'must be text');
+    for (const k of ['class', 'clearanceFor']) if (k in v && (typeof v[k] !== 'string' || !v[k])) bad(`${path}.${k}`, v[k] ? 'must be text' : 'is required');
     if (issues.length === before) try { resolveSize(v as SizeSpec, units, internal); } catch (e) { bad(path, (e as Error).message); }
   };
   const position = (v: unknown, path: string, required: boolean) => {
@@ -127,8 +133,8 @@ export function validateProject(input: unknown): Issue[] {
       if (d.type !== 'linear' && d.type !== 'coaxial') continue;
       keys(d, d.type, dp);
       one(d, 'units', dp, ['mm', 'in'], false);
-      for (const k of ['from', 'to']) if (!names.has(d[k])) bad(`${dp}.${k}`, `unknown feature "${d[k]}"`);
-      if (d.from === d.to) bad(dp, 'must join two different features');
+      for (const k of ['from', 'to']) if (!names.has(d[k])) bad(`${dp}.${k}`, missing(d[k], `unknown feature "${d[k]}"`));
+      if (d.from && d.from === d.to) bad(dp, 'must join two different features');
       const kind = (id: string) => features.find(([f]) => f.id === id)?.[0];
       if (d.datumShift !== undefined) {
         const s = d.datumShift;
@@ -174,7 +180,7 @@ export function validateProject(input: unknown): Issue[] {
     keys(m, m.type, mp);
     if (m.type !== 'bolted') {
       const [a, b] = [node(m.a), node(m.b)];
-      for (const [k, n] of [['a', a], ['b', b]] as const) if (!n?.feature) bad(`${mp}.${k}`, `unknown feature "${m[k]}" (expected instance.feature)`);
+      for (const [k, n] of [['a', a], ['b', b]] as const) if (!n?.feature) bad(`${mp}.${k}`, missing(m[k], `unknown feature "${m[k]}" (expected instance.feature)`));
       if (!a?.feature || !b?.feature) continue;
       if (a.instance === b.instance) bad(mp, 'must join two different parts');
       const pair = [a.feature.kind, b.feature.kind].sort().join();
@@ -188,10 +194,11 @@ export function validateProject(input: unknown): Issue[] {
     float(m, mp); num(m, 'splitRatio', mp, { min: 0 });
     if (m.splitRatio > 1) bad(`${mp}.splitRatio`, 'must be between 0 and 1');
     one(m, 'locatedBy', mp, ['pattern', 'datums'], false);
-    if (typeof m.fastener !== 'string' || !(fasteners.some(([f]) => f.id === m.fastener) || findFastener(m.fastener))) bad(`${mp}.fastener`, `unknown fastener "${m.fastener}"`);
+    if (typeof m.fastener !== 'string' || !(fasteners.some(([f]) => f.id === m.fastener) || findFastener(m.fastener))) bad(`${mp}.fastener`, missing(m.fastener, `unknown fastener "${m.fastener}"`));
+    if (m.checkEachPart !== undefined && typeof m.checkEachPart !== 'boolean') bad(`${mp}.checkEachPart`, 'must be true or false');
     if (!Array.isArray(m.patterns) || m.patterns.length < 2) { bad(`${mp}.patterns`, 'needs at least two patterns'); continue; }
     const found: (Obj | undefined)[] = m.patterns.map((r: string) => node(r)?.pattern);
-    m.patterns.forEach((r: string, i: number) => { if (!found[i]) bad(`${mp}.patterns[${i}]`, `unknown pattern "${r}" (expected instance.pattern)`); });
+    m.patterns.forEach((r: string, i: number) => { if (!found[i]) bad(`${mp}.patterns[${i}]`, missing(r, `unknown pattern "${r}" (expected instance.pattern)`)); });
     const all = found.filter((x) => x !== undefined);
     if (all.length < found.length) continue;
     if (new Set(m.patterns.map((r: string) => node(r)!.instance)).size < m.patterns.length) bad(`${mp}.patterns`, 'must be on different parts');

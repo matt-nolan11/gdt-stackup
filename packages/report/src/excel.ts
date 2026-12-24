@@ -1,5 +1,5 @@
 import { SOURCE_NOTE, type ProjectResult, type StackResult } from '@gdt-stackup/engine';
-import { day, digits, refs, usedSources, verdict, type ReportOptions } from './common.ts';
+import { day, digits, jointVerdict, refs, usedSources, verdict, type ReportOptions } from './common.ts';
 import { sheetName, writeXlsx, type Cell, type Sheet } from './xlsx.ts';
 
 type Row = Sheet['rows'][number];
@@ -27,16 +27,18 @@ function fitsSheet(r: ProjectResult, name: string): Sheet {
 
 function patternsSheet(r: ProjectResult, name: string): Sheet {
   const ref = refs(r), rows: Row[] = [title('Bolt patterns'), [{ v: 'All values are diametral and at the governing hole size. Shaded cells can be edited; results recalculate.', s: 'note' }], [],
-    head('Joint', 'Case', 'Fastener', 'Max diameter F', 'First pattern', 'Hole H1', 'Tolerance T1', 'Second pattern', 'Hole H2', 'Tolerance T2', 'Projection P', 'Engagement D', 'Tilt factor', 'Used', 'Available', 'Margin', 'Smallest H1', 'Result', 'Sources')];
+    head('Joint', 'Case', 'Fastener', 'Max diameter F', 'First pattern', 'Hole H1', 'Tolerance T1', 'Second pattern', 'Hole H2', 'Tolerance T2', 'Projection P', 'Engagement D', 'Tilt factor', 'Used', 'Available', 'Margin', 'Rule', 'Own margin 1', 'Own margin 2', 'Smallest H1', 'Result', 'Sources')];
   for (const p of r.patterns) for (const q of p.pairs) {
     const n = rows.length + 1;
     rows.push([p.name, p.case, `${p.count} x ${p.fastener}`, input(p.fastenerMax)!, q.first, input(q.firstHole)!, input(q.firstTolerance)!, q.second, input(q.secondHole), input(q.secondTolerance)!, input(q.projection), input(q.engagement),
       { f: `IF(ISNUMBER(L${n}),1+2*K${n}/L${n},1)`, v: q.tiltFactor }, { f: `G${n}+M${n}*J${n}`, v: q.used },
-      { f: `F${n}-D${n}+IF(ISNUMBER(I${n}),I${n}-D${n},0)`, v: q.available }, { f: `O${n}-N${n}`, v: q.margin }, { f: `F${n}-P${n}`, v: q.minFirstHole },
-      { f: `IF(P${n}>=-${T},"PASS","FAIL")`, v: verdict(q.pass) }, ref([...new Set([...p.fastenerSources, ...q.firstSources, ...q.secondSources, 'fastenerFormulas' as const])])]);
+      { f: `F${n}-D${n}+IF(ISNUMBER(I${n}),I${n}-D${n},0)`, v: q.available }, { f: `O${n}-N${n}`, v: q.margin }, p.eachPart ? 'each part alone' : 'shared',
+      q.ownMargins ? { f: `F${n}-D${n}-G${n}`, v: q.ownMargins[0] } : null, q.ownMargins ? { f: `I${n}-D${n}-J${n}`, v: q.ownMargins[1] } : null,
+      { f: `IF(Q${n}="each part alone",D${n}+G${n},F${n}-P${n})`, v: q.minFirstHole },
+      { f: `IF(P${n}<-${T},"FAIL",IF(COUNTIF(R${n}:S${n},"<-${T}")>0,IF(Q${n}="shared","PASS, SHARED","FAIL"),"PASS"))`, v: jointVerdict({ pass: q.pass, sharesClearance: Math.min(...(q.ownMargins ?? [0])) < -1e-7 }) }, ref([...new Set([...p.fastenerSources, ...q.firstSources, ...q.secondSources, 'fastenerFormulas' as const])])]);
   }
   for (const p of r.patterns) for (const w of p.warnings) rows.push([{ v: `${p.name}: ${w}`, s: 'note' }]);
-  return { name, widths: [24, 10, 16, 12, 22, 10, 11, 24, 10, 11, 11, 12, 10, 10, 11, 10, 12, 9, 16], rows };
+  return { name, widths: [24, 10, 16, 12, 22, 10, 11, 24, 10, 11, 11, 12, 10, 10, 11, 10, 16, 13, 13, 12, 15, 16], rows };
 }
 
 interface StackCells { sheet: Sheet; min: string; max: string; wc: string }
@@ -77,7 +79,7 @@ function stackSheet(r: ProjectResult, s: StackResult, name: string): StackCells 
 /** An .xlsx whose fits, bolt patterns, worst case and RSS are live formulas. */
 export function excelReport(r: ProjectResult, options: ReportOptions = {}): Uint8Array {
   const taken = new Set<string>(), name = (n: string) => sheetName(n, taken), sheets: Sheet[] = [];
-  const summary: Sheet = { name: name('Summary'), widths: [36, 16, 16, 16, 10], rows: [title(r.name), [`${r.standard}. Values in ${r.units}. ${day(options)}`], [], head('Check', 'Kind', 'Min', 'Max', 'Result')] };
+  const summary: Sheet = { name: name('Summary'), widths: [36, 16, 16, 16, 15], rows: [title(r.name), [`${r.standard}. Values in ${r.units}. ${day(options)}`], [], head('Check', 'Kind', 'Min', 'Max', 'Result')] };
   sheets.push(summary);
   if (r.fits.length) {
     const s = fitsSheet(r, name('Fits')); sheets.push(s);
@@ -86,7 +88,7 @@ export function excelReport(r: ProjectResult, options: ReportOptions = {}): Uint
   if (r.patterns.length) {
     const s = patternsSheet(r, name('Bolt patterns')); sheets.push(s);
     let n = 5;
-    for (const p of r.patterns) { const end = n + p.pairs.length - 1; summary.rows.push([p.name, 'bolt margin', { f: `MIN('${s.name}'!P${n}:P${end})`, v: Math.min(...p.pairs.map((q) => q.margin)) }, null, { f: `IF(MIN('${s.name}'!P${n}:P${end})>=-${T},"PASS","FAIL")`, v: verdict(p.pass) }]); n = end + 1; }
+    for (const p of r.patterns) { const end = n + p.pairs.length - 1; summary.rows.push([p.name, 'bolt margin', { f: `MIN('${s.name}'!P${n}:P${end})`, v: Math.min(...p.pairs.map((q) => q.margin)) }, null, { f: `IF(COUNTIF('${s.name}'!U${n}:U${end},"FAIL")>0,"FAIL",IF(COUNTIF('${s.name}'!U${n}:U${end},"PASS, SHARED")>0,"PASS, SHARED","PASS"))`, v: jointVerdict(p) }]); n = end + 1; }
   }
   for (const x of r.stacks) {
     const s = stackSheet(r, x, name(x.name)); sheets.push(s.sheet);

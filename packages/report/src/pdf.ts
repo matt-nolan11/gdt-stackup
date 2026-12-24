@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable, type RowInput } from 'jspdf-autotable';
 import { SOURCE_NOTE, type ProjectResult, type StackResult } from '@gdt-stackup/engine';
-import { day, digits, refs, usedSources, verdict, type ReportOptions } from './common.ts';
+import { day, digits, jointVerdict, refs, usedSources, verdict, type ReportOptions } from './common.ts';
 
 const NAVY: [number, number, number] = [27, 44, 69], GOLD: [number, number, number] = [176, 132, 38], GREY: [number, number, number] = [95, 100, 110];
 const GREEN: [number, number, number] = [28, 107, 58], RED: [number, number, number] = [179, 38, 30], M = 48;
@@ -28,6 +28,7 @@ export function pdfReport(r: ProjectResult, options: ReportOptions = {}): Uint8A
       didParseCell: (d) => {
         if (d.section === 'head' && right.includes(d.column.index)) d.cell.styles.halign = 'right';
         const v = d.cell.raw;
+        if (v === 'PASS, SHARED') { d.cell.styles.textColor = GOLD; d.cell.styles.fontStyle = 'bold'; }
         if (v === 'PASS' || v === 'FAIL') { d.cell.styles.textColor = v === 'PASS' ? GREEN : RED; d.cell.styles.fontStyle = 'bold'; }
       } });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
@@ -66,7 +67,7 @@ export function pdfReport(r: ProjectResult, options: ReportOptions = {}): Uint8A
     heading(`Bolt patterns ${ref(['fastenerFormulas'])}`);
     table(['Joint', 'Fastener', 'Parts', 'Used', 'Available', 'Margin', 'Result'], r.patterns.flatMap((p) => p.pairs.map((q) => [`${p.name}\n${p.case}`, `${p.count} x ${p.fastener} ${ref(p.fastenerSources)}\nmax ${n(p.fastenerMax)}`,
       `${q.first}: ${n(q.firstHole)}, position ${n(q.firstTolerance)}${q.firstLabel ? `\n(${q.firstLabel} ${ref(q.firstSources)})` : ''}\n${q.second}: ${q.secondHole === undefined ? '' : `${n(q.secondHole)}, `}position ${n(q.secondTolerance)}${q.tiltFactor > 1 ? ` x ${q.tiltFactor.toFixed(3)} tilt` : ''}${q.secondLabel ? `\n(${q.secondLabel} ${ref(q.secondSources)})` : ''}`,
-      n(q.used), n(q.available), n(q.margin), verdict(q.pass)].map(text))), [3, 4, 5]);
+      n(q.used), n(q.available), n(q.margin), jointVerdict({ pass: q.pass, sharesClearance: p.sharesClearance && Math.min(...(q.ownMargins ?? [0])) < 0 })].map(text))), [3, 4, 5]);
     for (const p of r.patterns) for (const w of p.warnings) line(`${p.name}: ${w}.`, 8.5);
   }
   for (const s of r.stacks) {

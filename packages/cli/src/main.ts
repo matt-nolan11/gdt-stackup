@@ -27,7 +27,7 @@ function report(r: ProjectResult): string {
     if (f.boundary) out.push(`  mating boundary: ${n(f.boundary.internal)} internal, ${n(f.boundary.external)} external, margin ${n(f.boundary.margin)}`);
   }
   for (const p of r.patterns) {
-    out.push('', `BOLT PATTERN  ${p.name}${flag(p.pass)}`, `  ${p.case}, ${p.count} x ${p.fastener}, max diameter ${n(p.fastenerMax)}`);
+    out.push('', `BOLT PATTERN  ${p.name}${p.sharesClearance && p.pass ? '  PASS, by sharing clearance' : flag(p.pass)}`, `  ${p.case}, ${p.count} x ${p.fastener}, max diameter ${n(p.fastenerMax)}`);
     for (const q of p.pairs) out.push(`  ${q.first} / ${q.second}`,
       `    tolerance used ${n(q.used)} of ${n(q.available)}, margin ${n(q.margin)}${q.tiltFactor > 1 ? `  (tilt factor ${q.tiltFactor.toFixed(3)})` : ''}`,
       `    smallest passing hole ${n(q.minFirstHole)}; suggested split ${n(q.split.first)} / ${n(q.split.second)}`);

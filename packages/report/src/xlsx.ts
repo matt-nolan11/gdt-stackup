@@ -33,7 +33,7 @@ function sheetXml(sheet: Sheet, links: string[]): string {
   const all = `A1:${col(Math.max(...sheet.rows.map((x) => x.length), 1) - 1)}${Math.max(sheet.rows.length, 1)}`;
   const rule = (word: string, dxf: number) => `<cfRule type="cellIs" dxfId="${dxf}" priority="${dxf + 1}" operator="equal"><formula>"${word}"</formula></cfRule>`;
   return `${HEAD}<worksheet xmlns="${NS}" xmlns:r="${R}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>${sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>`
-    + `<conditionalFormatting sqref="${all}">${rule('PASS', 0)}${rule('FAIL', 1)}</conditionalFormatting>`
+    + `<conditionalFormatting sqref="${all}">${rule('PASS', 0)}${rule('FAIL', 1)}${rule('PASS, SHARED', 2)}</conditionalFormatting>`
     + (anchors.length ? `<hyperlinks>${anchors.join('')}</hyperlinks>` : '') + '<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
 }
 
@@ -47,7 +47,7 @@ function stylesXml(decimals: number): string {
     + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFB9A36A"/></bottom><diagonal/></border></borders>`
     + `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLES.length}">`
     + xf(0, 0) + xf(0, 1) + xf(0, 2, 2, 0, true) + xf(0, 3) + xf(164, 0) + xf(165, 0) + xf(0, 4) + xf(0, 0, 0, 0, true) + xf(164, 0, 3, 1) + xf(0, 5, 0, 0, false)
-    + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="2"><dxf><font><b/><color rgb="FF1C6B3A"/></font></dxf><dxf><font><b/><color rgb="FFB3261E"/></font></dxf></dxfs></styleSheet>`;
+    + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3"><dxf><font><b/><color rgb="FF1C6B3A"/></font></dxf><dxf><font><b/><color rgb="FFB3261E"/></font></dxf><dxf><font><b/><color rgb="FF8A5A00"/></font></dxf></dxfs></styleSheet>`;
 }
 
 export function writeXlsx(sheets: Sheet[], decimals: number): Uint8Array {
