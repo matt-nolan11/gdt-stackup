@@ -70,7 +70,7 @@ function draw(): void {
     if (path) { const el = main.querySelector<HTMLInputElement>(`[data-path="${CSS.escape(path)}"]`); el?.focus({ preventScroll: true }); if (caret != null && el?.type === 'text') el.setSelectionRange(caret, caret); }
   } else {
     ({ result: shown, skipped } = results(draft));
-    const left = skipped.length ? h('section', { class: 'left-out' }, h('h2', {}, `${skipped.length} unfinished item${skipped.length > 1 ? 's' : ''} left out`), h('ul', {}, ...skipped.map((s) => h('li', {}, s.path ? h('button', { type: 'button', class: 'plain', onclick: () => { view = 'edit'; editor.reveal(s.path); } }, s.label) : h('b', {}, s.label), s.message === 'is required' ? ' needs finishing' : ` ${s.message}`)))) : null;
+    const left = skipped.length ? h('section', { class: 'left-out' }, h('h2', {}, `${skipped.length} unfinished item${skipped.length > 1 ? 's' : ''} left out`), h('ul', {}, ...skipped.map((s) => h('li', {}, s.path ? h('button', { type: 'button', class: 'plain', onclick: () => { view = 'edit'; editor.reveal(s.path); } }, s.label) : h('b', {}, s.label), s.message === 'is required' ? ' needs finishing' : `: ${s.message}`)))) : null;
     const nothing = !!shown && !shown.fits.length && !shown.patterns.length && !shown.stacks.length;
     main.replaceChildren(...(left ? [left] : []), ...(shown && !nothing ? resultView(shown) : [h('div', { class: 'intro' }, h('h1', {}, shown?.name ?? 'No results yet'), h('p', {}, items(draft, 'parts').length ? 'Add a fit or bolted joint between two parts to see results.' : 'Add parts and the mates that join them to see results.'), h('button', { type: 'button', class: 'main', onclick: () => { view = 'edit'; draw(); } }, 'Go to edit'))]));
   }

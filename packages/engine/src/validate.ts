@@ -215,7 +215,8 @@ export function validateProject(input: unknown): Issue[] {
     num(s, 'rssFactor', sp, { min: 1 });
     for (const k of ['start', 'end']) {
       const e = s[k], n = node(e?.ref);
-      if (!n) { bad(`${sp}.${k}.ref`, `unknown feature "${e?.ref}" (expected instance.feature)`); continue; }
+      if (!n) { bad(`${sp}.${k}.ref`, missing(e?.ref, `unknown feature "${e?.ref}" (expected instance.feature)`)); continue; }
+      if (s.direction === 'radial' && n.feature && !['hole', 'pin'].includes(n.feature.kind)) bad(`${sp}.${k}.ref`, 'must be a hole or pin in a radial stack');
       one(e, 'side', `${sp}.${k}`, ['+', '-', 'center'], false);
       if (e.side && e.side !== 'center' && !n.feature?.size) bad(`${sp}.${k}.side`, 'needs a feature with a size');
     }

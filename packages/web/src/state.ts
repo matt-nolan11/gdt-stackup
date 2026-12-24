@@ -1,5 +1,5 @@
 /** Project editing without any page code, so it can be tested on its own. Drafts may be incomplete. */
-import { analyzeProject, analyzeStack, buildEdges, Model, validateProject, type Issue, type Project, type ProjectResult } from '@gdt-stackup/engine';
+import { analyzeProject, analyzeStack, buildEdges, Model, validateProject, type Edge, type Issue, type Project, type Stack, type ProjectResult } from '@gdt-stackup/engine';
 
 export type Obj = Record<string, any>;
 export type Draft = Obj;
@@ -143,6 +143,14 @@ export function removeMate(p: Draft, mate: Obj): Removed {
   return sweep(p, never, (s) => s === mate.id);
 }
 
+/** Everything a stack from `start` could end at. */
+export function reachable(edges: Edge[], direction: Stack['direction'], start: string): Set<string> {
+  const seen = new Set([start]), queue = [start];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop())
+    for (const e of edges) if (e.directions.includes(direction)) for (const [a, b] of [[e.from, e.to], [e.to, e.from]] as const) if (a === at && !seen.has(b)) { seen.add(b); queue.push(b); }
+  return seen;
+}
+
 export interface Skipped { label: string; path: string; message: string }
 export interface Evaluation { issues: Issue[]; model: Model | null; skipped: Skipped[] }
 const ITEM = /^project\.(\w+)\[(\d+)\](?:\.(features|patterns|dimensions|datums)\[(\d+)\])?/;
@@ -182,7 +190,7 @@ export function results(draft: Draft): { result: ProjectResult | null; skipped: 
   const edges = buildEdges(model), project = structuredClone(model.project);
   project.stacks = (project.stacks ?? []).filter((s) => {
     try { analyzeStack(model, s, { samples: 1 }, edges); return true; } catch (e) {
-      skipped.push({ label: s.name ?? s.id, path: '', message: (e as Error).message.replace(/^Stack ".*?": /, '') });
+      skipped.push({ label: s.name ?? s.id, path: `project.stacks[${items(draft, 'stacks').findIndex((x) => x?.id === s.id)}]`, message: (e as Error).message.replace(/^Stack ".*?": /, '') });
       return false;
     }
   });

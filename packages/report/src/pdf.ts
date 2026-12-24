@@ -55,6 +55,31 @@ export function pdfReport(r: ProjectResult, options: ReportOptions = {}): Uint8A
     line(`Thin line: mean ${n(s.mean)}.${lim.length ? ` Dashed: limit ${lim.map(n).join(' and ')}.` : ''} Monte Carlo: middle 99.73% of ${s.monteCarlo.samples} samples${s.monteCarlo.yield === undefined ? '' : `, ${(100 * s.monteCarlo.yield).toFixed(2)}% within limits`}.`, 8);
   };
 
+  /** The stack in travel order. Arrows are to scale; tolerances are numbers, since they would be too small to see. */
+  const chain = (s: StackResult) => {
+    let at = 0;
+    const rows = [...s.chain.map((c) => { const a = at; at += c.mean; return { label: c.label, a, b: at, note: c.kind === 'mate' && !c.contributors.length ? 'contact' : `${n(c.mean)}  +/-${n(c.plusMinus)}`, end: false }; }),
+      { label: 'Result, mean', a: 0, b: s.mean, note: n(s.mean), end: true }];
+    const all = rows.flatMap((q) => [q.a, q.b]), lo = Math.min(...all), hi = Math.max(...all), x0 = M + 170, x1 = W - M - 120, h = 15;
+    const x = (v: number) => (hi > lo ? x0 + ((v - lo) / (hi - lo)) * (x1 - x0) : (x0 + x1) / 2);
+    room(Math.min(rows.length * h + 20, H - 2 * M)); y += 4;
+    rows.forEach((q, i) => {
+      if (y + h > H - M) { doc.addPage(); y = M; }
+      const mid = y + h / 2, a = x(q.a), b = x(q.b), color = q.end ? NAVY : GOLD, d = Math.sign(b - a) * 5;
+      doc.setDrawColor(190, 185, 170).setLineWidth(0.5);
+      doc.setLineDashPattern([1, 2], 0).line(x(0), i ? y : mid, x(0), q.end ? mid : y + h).setLineDashPattern([], 0);
+      if (i) doc.line(q.end ? b : a, y, q.end ? b : a, mid);
+      if (i < rows.length - 1) doc.line(b, mid, b, y + h);
+      doc.setDrawColor(...color).setFillColor(...color).setLineWidth(1.5);
+      if (Math.abs(b - a) < 6) { if (Math.abs(b - a) > 1) doc.line(a, mid, b, mid); doc.circle(b, mid, 1.8, 'F'); }
+      else { doc.line(a, mid, b - d, mid); doc.triangle(b, mid, b - d, mid - 2.5, b - d, mid + 2.5, 'F'); }
+      doc.setFont('helvetica', q.end ? 'bold' : 'normal').setFontSize(8.5).setTextColor(35, 38, 45).text((doc.splitTextToSize(text(q.label), x0 - M - 10) as string[])[0]!, M, mid + 3);
+      doc.text(q.note, W - M, mid + 3, { align: 'right' });
+      y += h;
+    });
+    y += 8;
+  };
+
   line(r.name, 20, NAVY, true); line(`${r.standard}. Values in ${r.units}. ${day(options)}`);
   if (r.sources.length) line('Numbers in brackets refer to the sources at the end.');
   if (r.fits.length) {
@@ -72,7 +97,7 @@ export function pdfReport(r: ProjectResult, options: ReportOptions = {}): Uint8A
   }
   for (const s of r.stacks) {
     heading(`${s.name}, ${s.direction} stack`, 170);
-    chart(s); y += 6;
+    chart(s); y += 6; chain(s);
     table(['Contributor', 'Table size', 'Mean', '+/-', 'RSS share'], s.contributors.map((c) => [c.label, `${c.tableSizes.join(', ')} ${ref(c.sources)}`.trim(), n(c.mean), n(c.plusMinus), `${(100 * c.rssShare).toFixed(1)}%`].map(text)), [2, 3, 4]);
     for (const w of s.warnings) line(w, 8.5);
   }

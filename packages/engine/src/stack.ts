@@ -20,7 +20,7 @@ export interface Term {
   /** In a radial stack, a direction-free offset rather than a change of radius. */
   vector: boolean;
 }
-export interface Edge { id: string; from: string; to: string; directions: Stack['direction'][]; terms: (sign: 1 | -1) => Term[] }
+export interface Edge { id: string; /** Shown to people; the id is used if absent. */ label?: string; from: string; to: string; directions: Stack['direction'][]; terms: (sign: 1 | -1) => Term[] }
 
 /** Register a new mate type by supplying the edges it adds to the graph. */
 export type MateEdges<M> = (model: Model, mate: M) => Edge[];
@@ -50,12 +50,12 @@ function shiftTerm(model: Model, id: string, instance: string, shift: DatumShift
     offset: zero, half: (s) => Math.abs(s[ref]! - b) / 2 };
 }
 
-registerMateType<ContactMate>('contact', (_m, mate) => [{ id: mate.id, from: mate.a, to: mate.b, directions: ['linear'], terms: () => [] }]);
+registerMateType<ContactMate>('contact', (_m, mate) => [{ id: mate.id, label: mate.name ?? mate.id, from: mate.a, to: mate.b, directions: ['linear'], terms: () => [] }]);
 
 registerMateType<FitMate>('fit', (model, mate) => {
   const [i, e] = isInternal(model.node(mate.a)) ? [mate.a, mate.b] : [mate.b, mate.a];
   const round = model.node(i).feature?.kind === 'hole', vars = { [i]: model.size(i), [e]: model.size(e) };
-  return [{ id: mate.id, from: mate.a, to: mate.b, directions: round ? BOTH : ['linear'],
+  return [{ id: mate.id, label: mate.name ?? mate.id, from: mate.a, to: mate.b, directions: round ? BOTH : ['linear'],
     terms: (sign) => floatTerm(mate.id, `${mate.name ?? mate.id} float`, mate.float, sign, vars, (s) => s[i]! - s[e]!) }];
 });
 
@@ -70,7 +70,7 @@ registerMateType<BoltedMate>('bolted', (model, mate) => {
   for (let i = 0; i < mate.patterns.length; i++)
     for (let j = i + 1; j < mate.patterns.length; j++) {
       const a = mate.patterns[i]!, b = mate.patterns[j]!, id = mate.patterns.length === 2 ? mate.id : `${mate.id}:${a}~${b}`;
-      edges.push({ id, from: a, to: b, directions: BOTH, terms: (sign) => [...side(a, id, sign), ...side(b, id, sign)] });
+      edges.push({ id, label: mate.name ?? mate.id, from: a, to: b, directions: BOTH, terms: (sign) => [...side(a, id, sign), ...side(b, id, sign)] });
     }
   return edges;
 });
@@ -83,7 +83,7 @@ export function buildEdges(model: Model): Edge[] {
       const up = dim.profile !== undefined ? dim.profile / 2 : dim.upper ?? 0, low = dim.profile !== undefined ? -dim.profile / 2 : dim.lower ?? 0;
       const mean = toMm(dim.nominal + (up + low) / 2, units), half = toMm((up - low) / 2, units);
       const ref = dim.positionOf === 'from' ? from : to, call = dim.positionOf ? model.node(ref).feature?.position : undefined;
-      return { id, from, to, directions: ['linear'], terms: (sign) => [
+      return { id, label, from, to, directions: ['linear'], terms: (sign) => [
         { id, label, kind: 'dimension', vars: {}, offset: () => sign * mean, half: () => half, distribution: 'normal', vector: false },
         ...(call ? [positionTerm(model, `${id}/position`, ref, toMm(call.tolerance, model.node(ref).units), call.modifier)] : []), ...shift] };
     }
@@ -91,7 +91,7 @@ export function buildEdges(model: Model): Edge[] {
     const tol = dim.tolerance === undefined ? toMm(call?.tolerance ?? 0, model.node(to).units) : toMm(dim.tolerance, units), modifier = dim.tolerance === undefined ? call?.modifier : dim.modifier;
     const main: Term = dim.control === 'position' ? { ...positionTerm(model, id, to, tol, modifier), label: dim.name ? label : `${to} position` }
       : { id, label, kind: dim.control, vars: {}, offset: zero, half: () => tol / 2, distribution: dim.control === 'play' ? 'uniform' : 'normal', vector: true };
-    return { id, from, to, directions: BOTH, terms: () => [main, ...shift] };
+    return { id, label, from, to, directions: BOTH, terms: () => [main, ...shift] };
   });
   for (const mate of (model.project.mates ?? []) as Mate[]) {
     const make = MATES.get(mate.type);
@@ -130,7 +130,14 @@ export interface Contributor { id: string; label: string;
   alongStack: boolean;
   /** Table sizes behind this contributor, such as "20 H7", and their references. */
   tableSizes: string[]; sources: SourceId[];
-  kind: Term['kind']; mean: number; plusMinus: number; rssShare: number; worstCaseShare: number }
+  kind: Term['kind']; distribution: 'normal' | 'uniform'; mean: number; plusMinus: number; rssShare: number; worstCaseShare: number }
+/** One link of the stack in travel order: an end surface, a dimension or a mate. */
+export interface ChainLink {
+  id: string; label: string; from: string; to: string; kind: 'surface' | 'dimension' | 'mate';
+  /** Mean travel along the stack, and the sum of this link's contributions. */
+  mean: number; plusMinus: number;
+  contributors: string[];
+}
 export interface MonteCarloResult {
   samples: number; seed: number; mean: number; standardDeviation: number;
   /** 0.135 and 99.865 percentiles. In a radial stack: tightest and widest points around the circumference. */
@@ -141,7 +148,7 @@ export interface MonteCarloResult {
 /** `limited` means the statistical range reached past the worst case and was held to it. */
 export type Rss = Limits & { plusMinus: number; limited: boolean; pass?: boolean };
 export interface StackResult {
-  id: string; name: string; direction: Stack['direction']; path: string[]; otherPaths: string[][];
+  id: string; name: string; direction: Stack['direction']; path: string[]; chain: ChainLink[]; otherPaths: string[][];
   mean: number;
   /** Radial stacks: how far biased fits push the parts off centre. */
   offCentre: number;
@@ -258,7 +265,12 @@ export function analyzeStack(model: Model, stack: Stack, options: StackOptions =
   } else if (!path) throw new Error(`Stack "${stack.id}": no ${stack.direction} path from "${stack.start.ref}" to "${stack.end.ref}"`);
   else if (paths.length > 1) warnings.push(`${paths.length - 1} other path(s) connect these features; the shortest was used. Set "path" to choose.`);
 
-  const terms = [...endTerm(model, stack, stack.start, -1), ...path!.flatMap((s) => s.edge.terms(s.sign)), ...endTerm(model, stack, stack.end, 1)];
+  const dims = new Set(model.dimensions().map((d) => d.id));
+  const surface = (end: StackEnd) => ({ id: `${end.ref}/size`, label: `${end.ref} ${stack.direction === 'radial' ? 'radius' : 'half size'}`, from: end.ref, to: end.ref, kind: 'surface' as const });
+  const links = [{ ...surface(stack.start), terms: endTerm(model, stack, stack.start, -1) },
+    ...path!.map((s) => ({ id: s.edge.id, label: s.edge.label ?? s.edge.id, from: s.from, to: s.to, kind: dims.has(s.edge.id) ? 'dimension' as const : 'mate' as const, terms: s.edge.terms(s.sign) })),
+    { ...surface(stack.end), terms: endTerm(model, stack, stack.end, 1) }].filter((l) => l.kind !== 'surface' || l.terms.length);
+  const terms = links.flatMap((l) => l.terms);
   for (const id of Object.keys(stack.distributions ?? {})) if (!terms.some((t) => t.id === id)) throw new Error(`Stack "${stack.id}": distribution set for unknown contributor "${id}"`);
 
   const radial = stack.direction === 'radial', linked = groups(terms);
@@ -285,10 +297,14 @@ export function analyzeStack(model: Model, stack: Stack, options: StackOptions =
   return {
     id: stack.id, name: stack.name ?? stack.id, direction: stack.direction,
     path: path!.map((s) => s.edge.id),
+    chain: links.map(({ terms: own, ...link }) => {
+      const mine = each.filter((e) => own.includes(e.t));
+      return { ...link, mean: fromMm(mine.reduce((a, e) => a + (radial && e.t.vector ? 0 : e.mean), 0), u), plusMinus: fromMm(mine.reduce((a, e) => a + e.half, 0), u), contributors: own.map((t) => t.id) };
+    }),
     otherPaths: paths.map((p) => p.map((s) => s.edge.id)).filter((p) => p.join('|') !== path!.map((s) => s.edge.id).join('|')),
     mean: fromMm(mean, u), offCentre: fromMm(offCentre, u), ...(stack.limits ? { limits: stack.limits } : {}), worstCase: { ...out(wc), ...inside(wc) }, rss: statistical(1), rssFactored: { factor, ...statistical(factor) },
     monteCarlo: monteCarlo(terms, stack, u, samples, seed),
-    contributors: each.map(({ t, mean, half }) => ({ id: t.id, label: t.label, kind: t.kind, alongStack: !(radial && t.vector), ...origin(t), mean: fromMm(mean, u), plusMinus: fromMm(half, u),
+    contributors: each.map(({ t, mean, half }) => ({ id: t.id, label: t.label, kind: t.kind, alongStack: !(radial && t.vector), distribution: stack.distributions?.[t.id] ?? t.distribution, ...origin(t), mean: fromMm(mean, u), plusMinus: fromMm(half, u),
       rssShare: sq ? half ** 2 / sq : 0, worstCaseShare: total ? half / total : 0 })).sort((a, b) => b.plusMinus - a.plusMinus),
     warnings,
   };

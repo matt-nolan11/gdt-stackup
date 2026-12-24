@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { analyzeProject, validateProject } from '@gdt-stackup/engine';
-import { addCopy, blank, evaluate, parseNumber, removeCopy, removeFeature, removePart, renameCopy, renameInPart, renameMate, renamePart, results, unique, type Draft } from '../src/state.ts';
+import { analyzeProject, buildEdges, validateProject } from '@gdt-stackup/engine';
+import { addCopy, blank, evaluate, parseNumber, reachable, removeCopy, removeFeature, removePart, renameCopy, renameInPart, renameMate, renamePart, results, unique, type Draft } from '../src/state.ts';
 
 const load = (n: string): Draft => JSON.parse(readFileSync(new URL(`../../../examples/${n}.json`, import.meta.url), 'utf8'));
 const mean = (p: Draft) => analyzeProject(p, { samples: 100 }).stacks[0]!.worstCase.max;
@@ -69,3 +69,9 @@ test('no shape of unfinished draft makes evaluation throw', () => {
   }
 });
 test('unique names count up', () => { assert.equal(unique('Hole', ['Hole', 'Hole 2']), 'Hole 3'); });
+test('reachable features follow the stack direction', () => {
+  const p = load('5-radial-stack'), edges = buildEdges(evaluate(p).model!);
+  assert.equal(reachable(edges, 'radial', 'rotor.tip').size, 6);
+  p.mates.pop();
+  assert.deepEqual([...reachable(buildEdges(evaluate(p).model!), 'radial', 'rotor.tip')].sort(), ['rotor.shaft', 'rotor.tip']);
+});

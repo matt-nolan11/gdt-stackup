@@ -13,6 +13,27 @@ const tableSize = (label: string | undefined, ids: SourceId[]) => label ? h('spa
 
 const from = (label: string | undefined, ids: SourceId[]) => (label ? [' from ', tableSize(label, ids)] : []);
 
+export const stackRanges = (s: StackResult, n: Num, monteCarlo = true): HTMLElement => ranges([{ label: 'Worst case', ...s.worstCase, kind: 'worst' }, { label: 'RSS', ...s.rss },
+  { label: `RSS × ${s.rssFactored.factor}`, ...s.rssFactored }, ...(monteCarlo ? [{ label: 'Monte Carlo', min: s.monteCarlo.low, max: s.monteCarlo.high }] : [])],
+[{ at: s.mean, kind: 'mean' }, ...[s.limits?.min, s.limits?.max].flatMap((v) => (v === undefined ? [] : [{ at: v, kind: 'limit' }]))], n);
+
+export const chainNote = (s: StackResult): string => `Arrows are to scale. The dashed line marks the start, and a dot is a step with little or no travel.${s.direction === 'radial' ? ' Offsets between axes can act in any direction.' : ''}`;
+/** The stack in travel order. Tolerances are numbers, since they would be too small to see at this scale. */
+export function chainView(s: StackResult, n: Num): HTMLElement {
+  let at = 0;
+  const rows = [...s.chain.map((c) => { const a = at; at += c.mean; return { label: c.label, a, b: at, value: c.kind === 'mate' && !c.contributors.length ? 'contact' : `${n(c.mean)} ± ${n(c.plusMinus)}`, total: false }; }),
+    { label: 'Result, mean', a: 0, b: s.mean, value: n(s.mean), total: true }];
+  const all = rows.flatMap((r) => [r.a, r.b]), lo = Math.min(...all), hi = Math.max(...all), x = (v: number) => (hi > lo ? 4 + ((v - lo) / (hi - lo)) * 92 : 50), pc = (v: number) => `${x(v)}%`;
+  return h('div', { class: 'chain' }, ...rows.map((r, i) => {
+    const short = Math.abs(x(r.b) - x(r.a)) < 3, tip = r.total ? 'tip-total' : 'tip';
+    return h('div', { class: r.total ? 'link total' : 'link' }, h('span', { class: 'link-name' }, r.label), svg('svg', { class: 'track', 'aria-hidden': 'true' },
+      svg('defs', {}, svg('marker', { id: tip, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' }, svg('path', { d: 'M0 0L8 4L0 8z' }))),
+      svg('line', { class: 'origin', x1: pc(0), x2: pc(0), y1: i ? '0' : '50%', y2: r.total ? '50%' : '100%' }),
+      i > 0 && svg('line', { class: 'joint', x1: pc(r.total ? r.b : r.a), x2: pc(r.total ? r.b : r.a), y1: '0', y2: '50%' }), i < rows.length - 1 && svg('line', { class: 'joint', x1: pc(r.b), x2: pc(r.b), y1: '50%', y2: '100%' }),
+      svg('line', { class: 'travel', x1: pc(r.a), x2: pc(r.b), y1: '50%', y2: '50%', 'marker-end': short ? undefined : `url(#${tip})` }), short && svg('circle', { cx: pc(r.b), cy: '50%', r: 3.5 })), h('span', { class: 'link-value' }, r.value));
+  }));
+}
+
 /** Horizontal ranges on one shared scale, drawn in percent so it needs no measuring. */
 function ranges(rows: { label: string; min: number; max: number; pass?: boolean | undefined; kind?: string }[], marks: { at: number; kind: string }[], n: Num): HTMLElement {
   const all = [...rows.flatMap((r) => [r.min, r.max]), ...marks.map((m) => m.at)], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.03 || 1;
@@ -52,11 +73,13 @@ function pattern(p: PatternResult, n: Num): HTMLElement {
 }
 
 function stack(s: StackResult, n: Num): HTMLElement {
-  const marks = [{ at: s.mean, kind: 'mean' }, ...[s.limits?.min, s.limits?.max].flatMap((v) => (v === undefined ? [] : [{ at: v, kind: 'limit' }]))], m = s.monteCarlo;
+  const m = s.monteCarlo;
   const lim = [s.limits?.min !== undefined && `at least ${n(s.limits.min)}`, s.limits?.max !== undefined && `at most ${n(s.limits.max)}`].filter(Boolean).join(' and ');
   return h('article', { class: 'item' }, h('h3', {}, s.name), h('p', {}, `${cap(s.direction)} stack, mean ${n(s.mean)}${lim ? `, required ${lim}` : ''}.`),
-    ranges([{ label: 'Worst case', ...s.worstCase, kind: 'worst' }, { label: 'RSS', ...s.rss }, { label: `RSS × ${s.rssFactored.factor}`, ...s.rssFactored }, { label: 'Monte Carlo', min: m.low, max: m.high }], marks, n),
+    stackRanges(s, n),
     h('p', { class: 'quiet' }, `The thin line is the mean${lim ? ' and the dashed line is the limit' : ''}. Monte Carlo shows the middle 99.73% of ${m.samples.toLocaleString('en-US')} samples${m.yield === undefined ? '' : `; ${(100 * m.yield).toFixed(2)}% were within limits`}.${s.rssFactored.limited ? ' The factored RSS reached the worst case and stops there.' : ''}`),
+    h('h4', {}, 'Path'), chainView(s, n), h('p', { class: 'quiet' }, chainNote(s)),
+    h('h4', {}, 'Contributors, largest first'),
     table(['Contributor', 'Table size', 'Mean', '±', 'Share of RSS'], [2, 3, 4], s.contributors.map((c) => [c.label, c.tableSizes.length ? tableSize(c.tableSizes.join(', '), c.sources) : null, n(c.mean), n(c.plusMinus),
       h('span', { class: 'share' }, svg('svg', { 'aria-hidden': 'true' }, svg('rect', { class: 'span', width: `${100 * c.rssShare}%`, height: '100%' })), h('span', {}, `${(100 * c.rssShare).toFixed(1)}%`))]), `Contributors to ${s.name}`),
     ...s.warnings.map((t) => h('p', { class: 'note' }, t)));

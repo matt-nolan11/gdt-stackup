@@ -1,7 +1,8 @@
-import { analyzeFit, analyzePattern, b41Classes, findFastener, fromMm, listFasteners, resolveSize, sourcesForFastener, sourcesForSize, validId, ID_RULE, type BoltedMate, type FitMate, type Issue, type SizeSpec, type Units } from '@gdt-stackup/engine';
+import { analyzeFit, analyzePattern, analyzeStack, b41Classes, buildEdges, findFastener, findPaths, fromMm, listFasteners, resolveSize, sourcesForFastener, sourcesForSize, validId, ID_RULE, type BoltedMate, type FitMate, type Issue, type SizeSpec, type Units } from '@gdt-stackup/engine';
 import { h } from './dom.ts';
 import { sourceIcon } from './sources.ts';
-import { addCopy, assemblyNames, copiesOf, evaluate, items, parseNumber, removeCopy, removeDimension, removeFeature, removeMate, removePart, renameCopy, renameInPart, renameMate, renamePart, unique, type Draft, type Evaluation, type Obj, type Removed } from './state.ts';
+import { chainNote, chainView, stackRanges } from './view.ts';
+import { addCopy, assemblyNames, copiesOf, evaluate, items, parseNumber, reachable, removeCopy, removeDimension, removeFeature, removeMate, removePart, renameCopy, renameInPart, renameMate, renamePart, unique, type Draft, type Evaluation, type Obj, type Removed } from './state.ts';
 
 export interface Host {
   draft: () => Draft;
@@ -19,7 +20,7 @@ const MATES: Record<string, string> = { bolted: 'Bolted joint', fit: 'Fit', cont
 const ISO_COMMON = ['H7', 'H8', 'H9', 'H11', 'F8', 'G7', 'JS7', 'K7', 'M7', 'N7', 'P7', 'R7', 'S7', 'f7', 'g6', 'h6', 'h7', 'h9', 'js6', 'k6', 'm6', 'n6', 'p6', 'r6', 's6'];
 
 export class Editor {
-  /** "project", "part:<index>" or "mate:<index>". */
+  /** "project", "part:<index>", "mate:<index>" or "stack:<index>". */
   selected = 'project';
   private host: Host;
   private open = new Set<string>();
@@ -41,8 +42,8 @@ export class Editor {
   }
   /** Opens whatever an issue path points at. */
   reveal(path: string): void {
-    const m = /^project\.(parts|mates)\[(\d+)\]((?:\.\w+\[\d+\])?)/.exec(path);
-    this.selected = m ? `${m[1] === 'parts' ? 'part' : 'mate'}:${m[2]}` : 'project';
+    const m = /^project\.(parts|mates|stacks)\[(\d+)\]((?:\.\w+\[\d+\])?)/.exec(path);
+    this.selected = m ? `${m[1]!.slice(0, -1)}:${m[2]}` : 'project';
     if (m?.[3]) this.open.add(m[0]);
     this.host.redraw();
     this.focus(this.root.querySelector(`[data-path="${CSS.escape(path)}"]`) ? path : m ? m[0] : 'project.name');
@@ -250,8 +251,7 @@ export class Editor {
   private closeAll(path: string): void { for (const o of [...this.open]) if (o.startsWith(`${path}.`)) this.open.delete(o); }
 
   /* Mates */
-  private refs(key: 'features' | 'patterns', kinds: string[] | null, value: string): [string, Option[]][] {
-    void value;
+  private refs(key: 'features' | 'patterns', kinds: string[] | null): [string, Option[]][] {
     return items(this.p, 'parts').flatMap((x) => copiesOf(this.p, x.id).map((n): [string, Option[]] => [n, items(x, key).filter((f) => !kinds || kinds.includes(f.kind)).map((f) => [`${n}.${f.id}`, `${n}: ${f.id}`])]));
   }
   private kindOf(ref: string): string | undefined {
@@ -264,7 +264,7 @@ export class Editor {
   }
   private mate(i: number): Kids {
     const p = this.p, m = p.mates[i] as Obj, path = `project.mates[${i}]`, out = h('div', { class: 'outcome', role: 'status' }), body: Kids = [];
-    const pick = (k: string, label: string, kinds: string[]) => this.select(m[k] ?? '', this.refs('features', kinds, m[k]), `${path}.${k}`, label, (v) => { m[k] = v; });
+    const pick = (k: string, label: string, kinds: string[]) => this.select(m[k] ?? '', this.refs('features', kinds), `${path}.${k}`, label, (v) => { m[k] = v; });
     const num = (v: number) => v.toFixed(p.units === 'mm' ? 4 : 5);
     if (m.type === 'contact') body.push(h('div', { class: 'row' }, pick('a', 'Face', ['plane']), pick('b', 'Touches', ['plane'])), h('p', { class: 'quiet' }, 'Faces in contact carry a stack from one part to the next.'));
     if (m.type === 'fit') {
@@ -283,7 +283,7 @@ export class Editor {
       const list: string[] = (m.patterns ??= ['', '']), held = list.some((r) => items(p, 'parts').some((x) => copiesOf(p, x.id).some((n) => items(x, 'patterns').some((t) => t.kind !== 'clearance' && `${n}.${t.id}` === r)))), fast = h('span', { class: 'beside' });
       this.live.push(() => fast.replaceChildren(sourceIcon(items(p, 'fasteners').some((f) => f.id === m.fastener) ? [] : sourcesForFastener(m.fastener ?? ''), 'this fastener') ?? ''));
       body.push(h('div', { class: 'row' }, this.fasteners(true, m.fastener ?? '', `${path}.fastener`, 'Fastener', (v) => { m.fastener = v; }), fast),
-        h('div', { class: 'row', 'data-path': `${path}.patterns` }, ...list.map((r, n) => this.select(r, this.refs('patterns', null, r), `${path}.patterns[${n}]`, n ? `Joined to` : 'Bolt pattern', (v) => { list[n] = v; })), h('span', { class: 'message' })),
+        h('div', { class: 'row', 'data-path': `${path}.patterns` }, ...list.map((r, n) => this.select(r, this.refs('patterns', null), `${path}.patterns[${n}]`, n ? `Joined to` : 'Bolt pattern', (v) => { list[n] = v; })), h('span', { class: 'message' })),
         h('div', { class: 'actions' }, this.button('Add another part', () => this.act(() => { list.push(''); })), list.length > 2 && this.button('Remove the last part', () => this.act(() => { list.pop(); }))),
         list.length > 2 && held ? h('p', { class: 'quiet' }, 'List the clearance parts in order, starting next to the tapped or pressed part.') : null,
         h('div', { class: 'row' }, this.select(m.locatedBy ?? 'datums', [['datums', 'Other datum features'], ['pattern', 'The bolts themselves']], `${path}.locatedBy`, 'Parts are located by', (v) => { if (v === 'datums') delete m.locatedBy; else m.locatedBy = v; }, 'Matters for composite position'), this.float(m, path)),
@@ -299,11 +299,78 @@ export class Editor {
     return [h('div', { class: 'head', 'data-item': path }, h('h2', {}, label), this.remove(label, () => { this.selected = 'project'; return removeMate(p, m); })), h('p', { class: 'quiet' }, MATES[m.type] ?? m.type), h('div', { class: 'row' }, name), ...body, h('span', { class: 'message' }), out];
   }
 
+  /* Stacks */
+  private nodeKind(ref: string): string | undefined {
+    return this.kindOf(ref) ?? (this.refs('patterns', null).some(([, l]) => l.some(([v]) => v === ref)) ? 'pattern' : undefined);
+  }
+  private stack(i: number): Kids {
+    const p = this.p, s = p.stacks[i] as Obj, path = `project.stacks[${i}]`, radial = s.direction === 'radial', out = h('div', { class: 'live', role: 'status' });
+    s.start ??= { ref: '' }; s.end ??= { ref: '' };
+    const { model } = evaluate(p), edges = model ? buildEdges(model) : [], near = s.start.ref ? reachable(edges, s.direction, s.start.ref) : null;
+    const every = [...this.refs('features', radial ? ['hole', 'pin'] : null), ...this.refs('patterns', null)];
+    const joined = every.map(([g, l]): [string, Option[]] => [g, l.filter(([v]) => near?.has(v))]), apart = every.flatMap(([, l]) => l.filter(([v]) => !near?.has(v)));
+    const sized = (ref: string) => { const k = this.nodeKind(ref); return !!k && k !== 'plane' && k !== 'pattern'; };
+    /** A new end invalidates a chosen path, and starts at the side that is usually wanted. */
+    const setEnd = (k: 'start' | 'end', ref: string, direction = s.direction) => { s[k] = { ref, ...(sized(ref) ? { side: direction === 'radial' ? '+' : 'center' } : {}) }; delete s.path; delete s.distributions; };
+    const end = (k: 'start' | 'end', label: string, options: [string, Option[]][]) => h('div', { class: 'row' }, this.select(s[k].ref, options, `${path}.${k}.ref`, label, (v) => setEnd(k, v)),
+      sized(s[k].ref) && this.select(!s[k].side ? 'center' : radial && s[k].side === '-' ? '+' : s[k].side, radial ? [['+', 'Its surface'], ['center', 'Its axis']] : [['center', 'Center'], ['+', 'Plus side'], ['-', 'Minus side']], `${path}.${k}.side`, 'Measured at', (v) => { s[k].side = v; }));
+
+    const found = s.start.ref && s.end.ref ? findPaths(edges, s.direction, s.start.ref, s.end.ref, 8) : [];
+    type Path = (typeof found)[number];
+    const words = (q: Path) => q.map((x) => x.edge.label ?? x.edge.id).join(', ') || 'Within one feature', same = (q: Path) => s.path?.length === q.length && q.every((x, n) => x.edge.id === s.path[n]);
+    const choice = (on: boolean, title: string, detail: string, value?: string[]) => {
+      const el = h('input', { type: 'radio', name: `path-${i}`, checked: on, 'data-path': `${path}#path${value?.join('|') ?? ''}` }) as HTMLInputElement;
+      el.addEventListener('change', () => this.act(() => { if (value) s.path = value; else delete s.path; delete s.distributions; }));
+      return h('label', {}, el, title, h('small', {}, detail));
+    };
+    const lim: Obj = s.limits ?? {}, tidy = () => { if (lim.min === undefined && lim.max === undefined) delete s.limits; else s.limits = lim; };
+    const num = (v: number) => (v === 0 ? 0 : v).toFixed(p.units === 'mm' ? 4 : 5);
+    const analyze = (e: Evaluation) => { const x = e.model?.project.stacks?.find((q) => q.id === s.id); return x ? analyzeStack(e.model!, x, { samples: 1 }) : null; };
+    this.live.push((e) => {
+      try {
+        const r = analyze(e), pass = r?.worstCase.pass;
+        if (!r) return out.replaceChildren();
+        out.replaceChildren(h('p', {}, h('b', {}, `Mean ${num(r.mean)}. `), pass === undefined ? 'Set a limit to judge it.' : h('strong', { class: pass ? 'pass' : 'fail' }, pass ? 'Passes at worst case' : 'Fails at worst case')),
+          r.mean < 0 ? h('p', { class: 'note' }, 'The mean is negative. If you are measuring a gap, swap the ends.') : '',
+          stackRanges(r, num, false), chainView(r, num), h('p', { class: 'quiet' }, `${chainNote(r)} Monte Carlo and ranked contributors are in Results.`));
+      } catch (x) { out.replaceChildren(found.length || s.path ? h('p', { class: 'fail' }, `${cap((x as Error).message.replace(/^Stack ".*?": /, ''))}.`) : ''); }
+    });
+    let contributors: ReturnType<typeof analyzeStack>['contributors'] = [];
+    try { contributors = analyze(evaluate(p))?.contributors ?? []; } catch { /* reported above */ }
+
+    const label = s.name ?? s.id, spread = `${path}#spread`;
+    const more = h('details', { class: 'advanced', open: this.open.has(spread) }, h('summary', {}, 'Monte Carlo distributions'), h('p', { class: 'quiet' }, 'Normal puts ±3σ at the limits. Uniform makes every value equally likely, which suits free float.'),
+      h('div', { class: 'row' }, ...contributors.filter((c) => c.plusMinus > 0).map((c) => this.select(c.distribution, [['normal', 'Normal'], ['uniform', 'Uniform']], `${path}.distributions.${c.id}`, c.label, (v) => { (s.distributions ??= {})[c.id] = v; })))) as HTMLDetailsElement;
+    more.querySelector('summary')!.addEventListener('click', () => { if (more.open) this.open.delete(spread); else this.open.add(spread); });
+    return [h('div', { class: 'head', 'data-item': path }, h('h2', {}, label), this.remove(label, () => { this.selected = 'project'; p.stacks = p.stacks.filter((x: Obj) => x !== s); })),
+      h('div', { class: 'row' }, s.name !== undefined ? this.text(s, 'name', `${path}.name`, 'Name') : this.rename(s.id, `${path}.id`, () => p.stacks.filter((x: Obj) => x !== s).map((x: Obj) => x.id), (to) => { s.id = to; }),
+        this.select(s.direction, [['linear', 'Along a line'], ['radial', 'Radial']], `${path}.direction`, 'Direction', (v) => {
+          s.direction = v;
+          for (const k of ['start', 'end'] as const) setEnd(k, v === 'radial' && !['hole', 'pin', 'pattern'].includes(this.nodeKind(s[k].ref) ?? '') ? '' : s[k].ref, v);
+        })),
+      end('start', 'Start at', every), end('end', 'End at', near ? [...joined, ['Not connected to the start', apart]] : every),
+      h('p', { class: 'quiet' }, radial ? 'The result is the end radius minus the start radius. For a gap, start at the inner part.' : 'The result is the distance from start to end, positive in the plus direction.'),
+      h('div', { class: 'actions' }, this.button('Swap ends', () => this.act(() => { [s.start, s.end] = [s.end, s.start]; if (s.path) s.path = [...s.path].reverse(); }))),
+      s.start.ref && s.end.ref && !found.length ? h('div', { class: 'note' }, h('p', {}, `Nothing connects these two in a ${s.direction} stack yet. ${near && near.size > 1 ? `From the start you can reach ${[...near].filter((x) => x !== s.start.ref).slice(0, 8).map((x) => x.replace('.', ': ')).join(', ')}.` : 'No dimension or mate leads away from the start in this direction.'}`),
+        h('p', {}, radial ? 'Add a fit, a bolted joint, or a runout, position or play control to bridge the gap.' : 'Add a distance or a mate to bridge the gap.')) : null,
+      found.length > 1 || s.path ? h('fieldset', { class: 'paths' }, h('legend', {}, `${found.length === 8 ? 'The 8 shortest paths are listed' : `${found.length} path${found.length === 1 ? '' : 's'} found`}. Choose the one that sets this distance in the real assembly.`),
+        choice(!s.path, 'Shortest path, updated if the model changes', found[0] ? words(found[0]) : ''), ...found.map((q) => choice(same(q), `Always this one, ${q.length} step${q.length === 1 ? '' : 's'}`, words(q), q.map((x) => x.edge.id))),
+        s.path && !found.some(same) ? choice(true, 'Path set in the project file', s.path.join(', '), s.path) : null) : null,
+      h('span', { class: 'message' }),
+      h('div', { class: 'row' }, this.number(lim, 'min', `${path}.limits.min`, 'Smallest allowed', { after: tidy }), this.number(lim, 'max', `${path}.limits.max`, 'Largest allowed', { after: tidy }), this.number(s, 'rssFactor', `${path}.rssFactor`, 'RSS safety factor', { hint: '1.5 if empty' })),
+      out, contributors.length ? more : null];
+  }
+  private addStack(): void {
+    const p = this.p, n = items(p, 'stacks').length;
+    this.selected = `stack:${n}`;
+    this.act(() => { (p.stacks ??= []).push({ id: unique('Stack', items(p, 'stacks').map((x) => x.id)), direction: 'linear', start: { ref: '' }, end: { ref: '' } }); }, `project.stacks[${n}].id`);
+  }
+
   private project(): Kids {
     const p = this.p;
     return [h('div', { class: 'head' }, h('h2', {}, 'Project')), h('div', { class: 'row' }, this.text(p, 'name', 'project.name', 'Name'), this.select(p.units, [['mm', 'Millimeters'], ['in', 'Inches']], 'project.units', 'Units', (v) => { p.units = v; }, 'For results, and for parts that do not set their own')),
       h('p', { class: 'quiet' }, 'Changing units keeps the numbers as typed.'),
-      items(p, 'parts').length ? h('p', {}, 'Choose a part or mate to edit it.') : h('div', { class: 'start' }, h('p', {}, 'Start with the parts, then add the mates that join them.'), h('button', { type: 'button', class: 'main', onclick: () => this.addPart() }, 'Add the first part'))];
+      items(p, 'parts').length ? h('p', {}, 'Choose a part, mate or stack to edit it.') : h('div', { class: 'start' }, h('p', {}, 'Start with the parts, then add the mates that join them and the stacks to check.'), h('button', { type: 'button', class: 'main', onclick: () => this.addPart() }, 'Add the first part'))];
   }
   private addPart(): void { const p = this.p, n = items(p, 'parts').length; this.selected = `part:${n}`; this.act(() => { (p.parts ??= []).push({ id: unique('Part', assemblyNames(p).concat(items(p, 'parts').map((x) => x.id))), features: [] }); }, `project.parts[${n}].id`); }
   private addMate(type: string): void {
@@ -314,14 +381,15 @@ export class Editor {
 
   view(): HTMLElement {
     const p = this.p, [kind, at] = this.selected.split(':'), n = Number(at);
-    if ((kind === 'part' && !p.parts?.[n]) || (kind === 'mate' && !p.mates?.[n])) this.selected = 'project';
+    if ((kind === 'part' && !p.parts?.[n]) || (kind === 'mate' && !p.mates?.[n]) || (kind === 'stack' && !p.stacks?.[n])) this.selected = 'project';
     const now = this.selected;
     this.live = [];
     const go = (key: string, label: string, path: string) => h('button', { type: 'button', 'data-nav': path, 'aria-current': key === now ? 'true' : undefined, onclick: () => { this.selected = key; this.host.redraw(); this.root.querySelector<HTMLElement>('.pane')?.scrollIntoView({ block: 'nearest' }); } }, h('span', {}, label), h('span', { class: 'flag' }));
-    const nav = h('nav', { class: 'tree', 'aria-label': 'Parts and mates' }, go('project', 'Project', 'project.name'),
+    const nav = h('nav', { class: 'tree', 'aria-label': 'Parts, mates and stacks' }, go('project', 'Project', 'project.name'),
       h('h3', {}, 'Parts'), ...items(p, 'parts').map((x, i) => go(`part:${i}`, x.id || 'Unnamed', `project.parts[${i}]`)), this.button('Add part', () => this.addPart()),
-      h('h3', {}, 'Mates'), ...items(p, 'mates').map((x, i) => go(`mate:${i}`, x.name ?? x.id, `project.mates[${i}]`)), ...Object.keys(MATES).map((t) => this.button(`Add ${MATES[t]!.toLowerCase()}`, () => this.addMate(t))));
-    const pane = h('div', { class: 'pane' }, ...(now === 'project' ? this.project() : now.startsWith('part') ? this.part(n) : this.mate(n)));
+      h('h3', {}, 'Mates'), ...items(p, 'mates').map((x, i) => go(`mate:${i}`, x.name ?? x.id, `project.mates[${i}]`)), ...Object.keys(MATES).map((t) => this.button(`Add ${MATES[t]!.toLowerCase()}`, () => this.addMate(t))),
+      h('h3', {}, 'Stacks'), ...items(p, 'stacks').map((x, i) => go(`stack:${i}`, x.name ?? x.id, `project.stacks[${i}]`)), this.button('Add stack', () => this.addStack()));
+    const pane = h('div', { class: 'pane' }, ...(now === 'project' ? this.project() : now.startsWith('part') ? this.part(n) : now.startsWith('mate') ? this.mate(n) : this.stack(n)));
     this.root.replaceChildren(nav, pane);
     return this.root;
   }

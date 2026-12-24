@@ -188,3 +188,15 @@ test('names may contain spaces but not the characters references are built from'
   assert.deepEqual(validateProject(p), []);
   for (const bad of ['a.b', 'a:b', 'a/b', 'a~b', ' a', '', 7]) { p.parts[0].id = bad; assert.ok(validateProject(p).length > 0, String(bad)); }
 });
+
+test('the chain follows the stack in order and adds up to the mean', () => {
+  for (const name of ['4-axial-stack', '5-radial-stack', '7-mixed-units']) {
+    const s = analyzeProject(load(name), { samples: 10 }).stacks[0]!;
+    near(s.chain.reduce((a, c) => a + c.mean, 0), s.mean, 1e-8, name);
+    near(s.chain.reduce((a, c) => a + c.plusMinus, 0), s.contributors.reduce((a, c) => a + c.plusMinus, 0), 1e-8, name);
+    const steps = s.chain.filter((c) => c.kind !== 'surface');
+    assert.deepEqual(steps.map((c) => c.id), s.path);
+    steps.slice(1).forEach((c, i) => assert.equal(c.from, steps[i]!.to));
+    assert.deepEqual(s.chain.flatMap((c) => c.contributors).sort(), s.contributors.map((c) => c.id).sort());
+  }
+});

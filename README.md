@@ -2,7 +2,7 @@
 
 Part-centric fits, bolt patterns and tolerance stacks to ASME Y14.5-2018, in metric and inch.
 
-**Use it at [matt-nolan11.github.io/gdt-stackup](https://matt-nolan11.github.io/gdt-stackup/).** Build parts, features, bolt patterns and mates in the page, see results as you type, and export Excel and PDF reports. Projects stay on your device: they are kept in the browser, and you can save them as files. Stacks are not editable in the page yet; add them to the project file, as the examples do.
+**Use it at [matt-nolan11.github.io/gdt-stackup](https://matt-nolan11.github.io/gdt-stackup/).** Build parts, features, bolt patterns, mates and stacks in the page, see results as you type, and export Excel and PDF reports. Projects stay on your device: they are kept in the browser, and you can save them as files. To check a stack, pick its two ends and the page proposes the paths between them.
 
 ## Setup
 
@@ -52,6 +52,8 @@ New mate types can be added from outside with `registerMateType`. The project va
 
 ## How to read the results
 
+- **The path drawing** follows the stack in order. Arrows are to scale; the dashed line marks the start, so the last step shows the gap. Tolerances are given as numbers because they would be too small to see.
+- **Several paths** can join the same two features. The shortest is used unless you choose one, so check that it is the one that sets the distance in the real assembly.
 - **Worst case** evaluates linked sizes together, so bonus tolerance and float are not counted twice.
 - **RSS** treats each contributor as ±3σ and centered.
 - **RSS with a safety factor** widens that range by 1.5, or by the stack's `rssFactor`. Neither RSS result extends past the worst case.
