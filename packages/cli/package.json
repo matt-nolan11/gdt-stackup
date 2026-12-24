@@ -1,0 +1,1 @@
+{ "name": "@gdt-stackup/cli", "version": "0.1.0", "type": "module", "bin": { "gdt": "./src/main.ts" }, "dependencies": { "@gdt-stackup/engine": "0.1.0" } }

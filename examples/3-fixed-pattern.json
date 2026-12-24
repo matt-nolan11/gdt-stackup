@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "name": "Cover screwed to a tapped housing",
+  "units": "mm",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "cover",
+      "features": [],
+      "patterns": [
+        {
+          "id": "holes",
+          "kind": "clearance",
+          "count": 4,
+          "layout": [
+            [
+              -30,
+              -30
+            ],
+            [
+              30,
+              -30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              -30,
+              30
+            ]
+          ],
+          "size": {
+            "clearanceFor": "M6",
+            "fit": "normal"
+          },
+          "position": {
+            "tolerance": 0.4,
+            "modifier": "MMC"
+          },
+          "thickness": 10
+        }
+      ]
+    },
+    {
+      "id": "housing",
+      "features": [],
+      "patterns": [
+        {
+          "id": "taps",
+          "kind": "tapped",
+          "count": 4,
+          "layout": [
+            [
+              -30,
+              -30
+            ],
+            [
+              30,
+              -30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              -30,
+              30
+            ]
+          ],
+          "position": {
+            "tolerance": 0.2
+          },
+          "engagement": 12,
+          "projected": true
+        }
+      ]
+    },
+    {
+      "id": "housingNoZone",
+      "features": [],
+      "patterns": [
+        {
+          "id": "taps",
+          "kind": "tapped",
+          "count": 4,
+          "layout": [
+            [
+              -30,
+              -30
+            ],
+            [
+              30,
+              -30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              -30,
+              30
+            ]
+          ],
+          "position": {
+            "tolerance": 0.2
+          },
+          "engagement": 12,
+          "projected": false
+        }
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "cover1",
+      "part": "cover"
+    },
+    {
+      "id": "cover2",
+      "part": "cover"
+    }
+  ],
+  "mates": [
+    {
+      "id": "projected",
+      "name": "Projected zone",
+      "type": "bolted",
+      "fastener": "M6",
+      "patterns": [
+        "housing.taps",
+        "cover1.holes"
+      ],
+      "splitRatio": 0.6
+    },
+    {
+      "id": "plain",
+      "name": "No projected zone",
+      "type": "bolted",
+      "fastener": "M6",
+      "patterns": [
+        "housingNoZone.taps",
+        "cover2.holes"
+      ],
+      "splitRatio": 0.6
+    }
+  ]
+}

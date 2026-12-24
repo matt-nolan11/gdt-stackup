@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "name": "Inch cover, 1/4-20 screws",
+  "units": "in",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "cover",
+      "features": [],
+      "patterns": [
+        {
+          "id": "holes",
+          "kind": "clearance",
+          "count": 4,
+          "layout": [
+            [
+              -1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              1.25
+            ],
+            [
+              -1.25,
+              1.25
+            ]
+          ],
+          "size": {
+            "clearanceFor": "1/4-20",
+            "fit": "normal"
+          },
+          "position": {
+            "tolerance": 0.014,
+            "modifier": "MMC"
+          },
+          "thickness": 0.25
+        }
+      ]
+    },
+    {
+      "id": "housing",
+      "features": [],
+      "patterns": [
+        {
+          "id": "taps",
+          "kind": "tapped",
+          "count": 4,
+          "layout": [
+            [
+              -1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              1.25
+            ],
+            [
+              -1.25,
+              1.25
+            ]
+          ],
+          "position": {
+            "tolerance": 0.01
+          },
+          "engagement": 0.375,
+          "projected": true
+        }
+      ]
+    },
+    {
+      "id": "housingNoZone",
+      "features": [],
+      "patterns": [
+        {
+          "id": "taps",
+          "kind": "tapped",
+          "count": 4,
+          "layout": [
+            [
+              -1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              -1.25
+            ],
+            [
+              1.25,
+              1.25
+            ],
+            [
+              -1.25,
+              1.25
+            ]
+          ],
+          "position": {
+            "tolerance": 0.01
+          },
+          "engagement": 0.375,
+          "projected": false
+        }
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "cover1",
+      "part": "cover"
+    },
+    {
+      "id": "cover2",
+      "part": "cover"
+    }
+  ],
+  "mates": [
+    {
+      "id": "projected",
+      "name": "Projected zone",
+      "type": "bolted",
+      "fastener": "1/4-20",
+      "patterns": [
+        "housing.taps",
+        "cover1.holes"
+      ],
+      "splitRatio": 0.6
+    },
+    {
+      "id": "plain",
+      "name": "No projected zone",
+      "type": "bolted",
+      "fastener": "1/4-20",
+      "patterns": [
+        "housingNoZone.taps",
+        "cover2.holes"
+      ],
+      "splitRatio": 0.6
+    }
+  ]
+}

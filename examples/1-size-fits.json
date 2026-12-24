@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "name": "Size fits at 20 mm",
+  "units": "mm",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "hub",
+      "features": [
+        {
+          "id": "bore",
+          "kind": "hole",
+          "size": {
+            "nominal": 20,
+            "class": "H7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shaft",
+      "features": [
+        {
+          "id": "running",
+          "kind": "pin",
+          "size": {
+            "nominal": 20,
+            "class": "g6"
+          }
+        },
+        {
+          "id": "press",
+          "kind": "pin",
+          "size": {
+            "nominal": 20,
+            "class": "p6"
+          }
+        }
+      ]
+    }
+  ],
+  "mates": [
+    {
+      "id": "running",
+      "name": "H7/g6",
+      "type": "fit",
+      "a": "hub.bore",
+      "b": "shaft.running"
+    },
+    {
+      "id": "press",
+      "name": "H7/p6",
+      "type": "fit",
+      "a": "hub.bore",
+      "b": "shaft.press"
+    }
+  ]
+}

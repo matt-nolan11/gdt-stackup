@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "name": "Rotor tip to housing wall",
+  "units": "mm",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "housing",
+      "datums": [
+        {
+          "label": "A",
+          "feature": "bore"
+        }
+      ],
+      "features": [
+        {
+          "id": "bore",
+          "kind": "hole",
+          "size": {
+            "nominal": 28,
+            "class": "H7"
+          }
+        },
+        {
+          "id": "wall",
+          "kind": "hole",
+          "size": {
+            "nominal": 60,
+            "upper": 0.05,
+            "lower": 0
+          },
+          "position": {
+            "tolerance": 0.05
+          }
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "wallPosition",
+          "type": "coaxial",
+          "from": "bore",
+          "to": "wall",
+          "control": "position"
+        }
+      ]
+    },
+    {
+      "id": "bearing",
+      "features": [
+        {
+          "id": "od",
+          "kind": "pin",
+          "size": {
+            "nominal": 28,
+            "upper": 0,
+            "lower": -0.009
+          }
+        },
+        {
+          "id": "id",
+          "kind": "hole",
+          "size": {
+            "nominal": 12,
+            "upper": 0,
+            "lower": -0.008
+          }
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "play",
+          "name": "internal play",
+          "type": "coaxial",
+          "from": "id",
+          "to": "od",
+          "control": "play",
+          "tolerance": 0.018
+        }
+      ]
+    },
+    {
+      "id": "rotor",
+      "datums": [
+        {
+          "label": "A",
+          "feature": "shaft"
+        }
+      ],
+      "features": [
+        {
+          "id": "shaft",
+          "kind": "pin",
+          "size": {
+            "nominal": 12,
+            "class": "h6"
+          }
+        },
+        {
+          "id": "tip",
+          "kind": "pin",
+          "size": {
+            "nominal": 59.6,
+            "upper": 0.02,
+            "lower": -0.02
+          }
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "tipRunout",
+          "name": "tip runout",
+          "type": "coaxial",
+          "from": "shaft",
+          "to": "tip",
+          "control": "runout",
+          "tolerance": 0.04
+        }
+      ]
+    }
+  ],
+  "mates": [
+    {
+      "id": "bearingInBore",
+      "name": "Bearing in bore",
+      "type": "fit",
+      "a": "housing.bore",
+      "b": "bearing.od"
+    },
+    {
+      "id": "shaftInBearing",
+      "name": "Shaft in bearing",
+      "type": "fit",
+      "a": "bearing.id",
+      "b": "rotor.shaft"
+    }
+  ],
+  "stacks": [
+    {
+      "id": "tip",
+      "name": "Tip clearance",
+      "direction": "radial",
+      "start": {
+        "ref": "rotor.tip",
+        "side": "+"
+      },
+      "end": {
+        "ref": "housing.wall",
+        "side": "+"
+      },
+      "limits": {
+        "min": 0.1
+      }
+    }
+  ]
+}

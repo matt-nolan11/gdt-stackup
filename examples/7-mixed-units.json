@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "name": "One shaft with inch and metric features",
+  "units": "in",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "shaft",
+      "features": [
+        {
+          "id": "journal",
+          "kind": "pin",
+          "size": {
+            "nominal": 0.75,
+            "class": "RC4"
+          }
+        },
+        {
+          "id": "bearingSeat",
+          "kind": "pin",
+          "units": "mm",
+          "size": {
+            "nominal": 17,
+            "class": "k6"
+          }
+        },
+        {
+          "id": "shoulder",
+          "kind": "plane"
+        },
+        {
+          "id": "end",
+          "kind": "plane"
+        },
+        {
+          "id": "groove",
+          "kind": "plane"
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "length",
+          "type": "linear",
+          "from": "shoulder",
+          "to": "end",
+          "nominal": 2,
+          "upper": 0.005,
+          "lower": -0.005
+        },
+        {
+          "id": "groovePosition",
+          "type": "linear",
+          "units": "mm",
+          "from": "shoulder",
+          "to": "groove",
+          "nominal": 12.2,
+          "upper": 0.1,
+          "lower": 0
+        }
+      ]
+    },
+    {
+      "id": "bushing",
+      "features": [
+        {
+          "id": "bore",
+          "kind": "hole",
+          "size": {
+            "nominal": 0.75,
+            "class": "RC4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bearing",
+      "units": "mm",
+      "features": [
+        {
+          "id": "bore",
+          "kind": "hole",
+          "size": {
+            "nominal": 17,
+            "upper": 0,
+            "lower": -0.008
+          }
+        }
+      ]
+    }
+  ],
+  "mates": [
+    {
+      "id": "running",
+      "name": "Journal in bushing, RC4",
+      "type": "fit",
+      "a": "bushing.bore",
+      "b": "shaft.journal"
+    },
+    {
+      "id": "seat",
+      "name": "Bearing on 17 k6 seat",
+      "type": "fit",
+      "a": "bearing.bore",
+      "b": "shaft.bearingSeat"
+    }
+  ],
+  "stacks": [
+    {
+      "id": "land",
+      "name": "Groove to shaft end",
+      "direction": "linear",
+      "start": {
+        "ref": "shaft.groove"
+      },
+      "end": {
+        "ref": "shaft.end"
+      },
+      "limits": {
+        "min": 1.5
+      }
+    }
+  ]
+}

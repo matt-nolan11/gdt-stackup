@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "name": "Gap beside a bearing pair",
+  "units": "mm",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "housing",
+      "features": [
+        {
+          "id": "shoulder",
+          "kind": "plane"
+        },
+        {
+          "id": "face",
+          "kind": "plane"
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "depth",
+          "type": "linear",
+          "from": "shoulder",
+          "to": "face",
+          "nominal": 28.2,
+          "upper": 0.05,
+          "lower": -0.05
+        }
+      ]
+    },
+    {
+      "id": "bearing",
+      "features": [
+        {
+          "id": "left",
+          "kind": "plane"
+        },
+        {
+          "id": "right",
+          "kind": "plane"
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "width",
+          "type": "linear",
+          "from": "left",
+          "to": "right",
+          "nominal": 8,
+          "upper": 0,
+          "lower": -0.12
+        }
+      ]
+    },
+    {
+      "id": "spacer",
+      "features": [
+        {
+          "id": "left",
+          "kind": "plane"
+        },
+        {
+          "id": "right",
+          "kind": "plane"
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "width",
+          "type": "linear",
+          "from": "left",
+          "to": "right",
+          "nominal": 12,
+          "upper": 0.05,
+          "lower": -0.05
+        }
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "brg1",
+      "part": "bearing"
+    },
+    {
+      "id": "brg2",
+      "part": "bearing"
+    }
+  ],
+  "mates": [
+    {
+      "id": "c1",
+      "type": "contact",
+      "a": "housing.shoulder",
+      "b": "brg1.left"
+    },
+    {
+      "id": "c2",
+      "type": "contact",
+      "a": "brg1.right",
+      "b": "spacer.left"
+    },
+    {
+      "id": "c3",
+      "type": "contact",
+      "a": "spacer.right",
+      "b": "brg2.left"
+    }
+  ],
+  "stacks": [
+    {
+      "id": "gap",
+      "name": "Gap at housing face",
+      "direction": "linear",
+      "start": {
+        "ref": "brg2.right"
+      },
+      "end": {
+        "ref": "housing.face"
+      },
+      "limits": {
+        "min": 0.05
+      }
+    }
+  ]
+}

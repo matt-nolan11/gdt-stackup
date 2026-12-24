@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "name": "Two plates, four M6 bolts",
+  "units": "mm",
+  "standard": "ASME Y14.5-2018",
+  "parts": [
+    {
+      "id": "plateA",
+      "features": [],
+      "patterns": [
+        {
+          "id": "holes",
+          "kind": "clearance",
+          "count": 4,
+          "layout": [
+            [
+              -30,
+              -30
+            ],
+            [
+              30,
+              -30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              -30,
+              30
+            ]
+          ],
+          "size": {
+            "clearanceFor": "M6",
+            "fit": "normal"
+          },
+          "position": {
+            "tolerance": 0.5,
+            "modifier": "MMC"
+          },
+          "thickness": 6
+        }
+      ]
+    },
+    {
+      "id": "plateB",
+      "features": [],
+      "patterns": [
+        {
+          "id": "holes",
+          "kind": "clearance",
+          "count": 4,
+          "layout": [
+            [
+              -30,
+              -30
+            ],
+            [
+              30,
+              -30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              -30,
+              30
+            ]
+          ],
+          "size": {
+            "clearanceFor": "M6",
+            "fit": "normal"
+          },
+          "position": {
+            "tolerance": 0.5,
+            "modifier": "MMC"
+          },
+          "thickness": 6
+        }
+      ]
+    }
+  ],
+  "mates": [
+    {
+      "id": "joint",
+      "type": "bolted",
+      "fastener": "M6",
+      "patterns": [
+        "plateA.holes",
+        "plateB.holes"
+      ]
+    }
+  ]
+}
