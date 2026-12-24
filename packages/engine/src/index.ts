@@ -1,11 +1,14 @@
 import { analyzeFit, type FitResult } from './fits.ts';
 import { Model } from './model.ts';
 import { analyzePattern, type PatternResult } from './patterns.ts';
+import { projectSources, type SourceId } from './sources.ts';
 import { analyzeStack, buildEdges, type StackOptions, type StackResult } from './stack.ts';
 import type { Project, Units } from './types.ts';
 import { ProjectError, validateProject } from './validate.ts';
 
-export interface ProjectResult { name: string; units: Units; standard: string; fits: FitResult[]; patterns: PatternResult[]; stacks: StackResult[] }
+export interface ProjectResult { name: string; units: Units; standard: string; fits: FitResult[]; patterns: PatternResult[]; stacks: StackResult[];
+  /** Ids into SOURCES for every published table or formula used. */
+  sources: SourceId[] }
 
 /** Validates a project and throws a ProjectError listing every problem. */
 export function loadProject(input: unknown): Model {
@@ -22,12 +25,14 @@ export function analyzeProject(input: unknown, options: StackOptions = {}): Proj
     fits: mates.flatMap((m) => (m.type === 'fit' ? [analyzeFit(model, m)] : [])),
     patterns: mates.flatMap((m) => (m.type === 'bolted' ? [analyzePattern(model, m)] : [])),
     stacks: (p.stacks ?? []).map((s) => analyzeStack(model, s, options, edges)),
+    sources: projectSources(model),
   };
 }
 
 export * from './types.ts';
 export * from './fits.ts';
 export * from './patterns.ts';
+export * from './sources.ts';
 export * from './stack.ts';
 export * from './validate.ts';
 export { Model, resolveSize, matingBoundary, toleranceAt, type Limits } from './model.ts';

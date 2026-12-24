@@ -1,5 +1,6 @@
 import { isInternal, toleranceAt, type Limits, type Model } from './model.ts';
 import { isFixed } from './patterns.ts';
+import { fastenerSources, labelFor, sourcesFor, type SourceId } from './sources.ts';
 import type { BoltedMate, ContactMate, DatumShift, FitMate, Float, Mate, Modifier, Stack, StackEnd, Units } from './types.ts';
 import { EPS, fromMm, toMm } from './units.ts';
 
@@ -124,7 +125,12 @@ export function findPaths(edges: Edge[], direction: Stack['direction'], start: s
   return found.slice(0, limit);
 }
 
-export interface Contributor { id: string; label: string; kind: Term['kind']; mean: number; plusMinus: number; rssShare: number; worstCaseShare: number }
+export interface Contributor { id: string; label: string;
+  /** False for a radial offset, which acts in any direction and does not move the mean. */
+  alongStack: boolean;
+  /** Table sizes behind this contributor, such as "20 H7", and their references. */
+  tableSizes: string[]; sources: SourceId[];
+  kind: Term['kind']; mean: number; plusMinus: number; rssShare: number; worstCaseShare: number }
 export interface MonteCarloResult {
   samples: number; seed: number; mean: number; standardDeviation: number;
   /** 0.135 and 99.865 percentiles. In a radial stack: tightest and widest points around the circumference. */
@@ -136,7 +142,11 @@ export interface MonteCarloResult {
 export type Rss = Limits & { plusMinus: number; limited: boolean; pass?: boolean };
 export interface StackResult {
   id: string; name: string; direction: Stack['direction']; path: string[]; otherPaths: string[][];
-  mean: number; worstCase: Limits & { pass?: boolean }; rss: Rss; rssFactored: Rss & { factor: number };
+  mean: number;
+  /** Radial stacks: how far biased fits push the parts off centre. */
+  offCentre: number;
+  limits?: { min?: number; max?: number };
+  worstCase: Limits & { pass?: boolean }; rss: Rss; rssFactored: Rss & { factor: number };
   monteCarlo: MonteCarloResult; contributors: Contributor[]; warnings: string[];
 }
 
@@ -265,15 +275,20 @@ export function analyzeStack(model: Model, stack: Stack, options: StackOptions =
     const lo = mean - offCentre - k * spread, hi = mean + offCentre + k * spread, r = { min: Math.max(wc.min, lo), max: Math.min(wc.max, hi) };
     return { ...out(r), plusMinus: fromMm(k * spread, u), limited: lo < wc.min - EPS || hi > wc.max + EPS, ...inside(r) };
   };
+  const fastener = new Map<string, string>((model.project.mates ?? []).flatMap((m) => (m.type === 'bolted' ? [[`${m.id}:fastener`, m.fastener] as const] : [])));
+  const origin = (t: Term) => {
+    const ids = Object.keys(t.vars), tableSizes = ids.flatMap((k) => (fastener.has(k) ? (fastenerSources(model, fastener.get(k)!).length ? [fastener.get(k)!] : []) : labelFor(model, k) ?? []));
+    return { tableSizes, sources: [...new Set(ids.flatMap((k) => (fastener.has(k) ? fastenerSources(model, fastener.get(k)!) : model.nodes.has(k) ? sourcesFor(model, k) : [])))] };
+  };
   const inside = (r: Limits) => (stack.limits ? { pass: r.min >= toMm(stack.limits.min ?? -Infinity, u) - EPS && r.max <= toMm(stack.limits.max ?? Infinity, u) + EPS } : {});
   const out = (r: Limits) => ({ min: fromMm(r.min, u), max: fromMm(r.max, u) });
   return {
     id: stack.id, name: stack.name ?? stack.id, direction: stack.direction,
     path: path!.map((s) => s.edge.id),
     otherPaths: paths.map((p) => p.map((s) => s.edge.id)).filter((p) => p.join('|') !== path!.map((s) => s.edge.id).join('|')),
-    mean: fromMm(mean, u), worstCase: { ...out(wc), ...inside(wc) }, rss: statistical(1), rssFactored: { factor, ...statistical(factor) },
+    mean: fromMm(mean, u), offCentre: fromMm(offCentre, u), ...(stack.limits ? { limits: stack.limits } : {}), worstCase: { ...out(wc), ...inside(wc) }, rss: statistical(1), rssFactored: { factor, ...statistical(factor) },
     monteCarlo: monteCarlo(terms, stack, u, samples, seed),
-    contributors: each.map(({ t, mean, half }) => ({ id: t.id, label: t.label, kind: t.kind, mean: fromMm(mean, u), plusMinus: fromMm(half, u),
+    contributors: each.map(({ t, mean, half }) => ({ id: t.id, label: t.label, kind: t.kind, alongStack: !(radial && t.vector), ...origin(t), mean: fromMm(mean, u), plusMinus: fromMm(half, u),
       rssShare: sq ? half ** 2 / sq : 0, worstCaseShare: total ? half / total : 0 })).sort((a, b) => b.plusMinus - a.plusMinus),
     warnings,
   };

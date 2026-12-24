@@ -1,17 +1,22 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { analyzeProject, buildEdges, findPaths, listFasteners, loadProject, ProjectError, validateProject, type ProjectResult } from '@gdt-stackup/engine';
+import { analyzeProject, buildEdges, findPaths, listFasteners, loadProject, ProjectError, SOURCES, validateProject, type ProjectResult } from '@gdt-stackup/engine';
 
 const HELP = `gdt: fits, bolt patterns and tolerance stacks (ASME Y14.5-2018)
 
   gdt run <project.json> [--json] [--samples n] [--seed n]
   gdt validate <project.json>
   gdt paths <project.json> <start> <end> [--radial]
+  gdt export <project.json> <report.xlsx|report.pdf>
   gdt fasteners [metric|inch] [--json]
+  gdt sources [--json]
 
 Use - as the file name to read from standard input.
 Exit codes: 0 ok, 1 a check failed, 2 the input could not be used.`;
+
+/** References used, as a closing list. */
+const references = (r: ProjectResult) => r.sources.flatMap((id) => [`  ${SOURCES[id].standard}: ${SOURCES[id].provides}`, ...SOURCES[id].links.map((l) => `    ${l.url}`)]);
 
 function report(r: ProjectResult): string {
   const d = r.units === 'mm' ? 4 : 5, n = (v: number) => (v === 0 ? 0 : v).toFixed(d), out: string[] = [`${r.name}  (${r.units}, ${r.standard})`];
@@ -38,10 +43,11 @@ function report(r: ProjectResult): string {
     for (const c of s.contributors) out.push(`  ${c.label.padEnd(44)} ${n(c.plusMinus).padStart(9)}  ${pct(c.rssShare)}`);
     for (const w of s.warnings) out.push(`  note: ${w}`);
   }
+  if (r.sources.length) out.push('', 'SOURCES', ...references(r));
   return out.join('\n');
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const { values: v, positionals: [command, ...args] } = parseArgs({ allowPositionals: true, options: {
     json: { type: 'boolean' }, radial: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, samples: { type: 'string' }, seed: { type: 'string' } } });
   if (v.help || !command) { console.log(HELP); return 0; }
@@ -59,6 +65,19 @@ function main(): number {
     const r = analyzeProject(read(), { ...(samples === undefined ? {} : { samples }), ...(seed === undefined ? {} : { seed }) });
     console.log(v.json ? JSON.stringify(r, null, 2) : report(r));
     return [...r.fits, ...r.patterns, ...r.stacks.map((s) => s.worstCase)].some((x) => x.pass === false) ? 1 : 0;
+  }
+  if (command === 'export') {
+    const out = args[1] ?? '', kind = /\.(xlsx|pdf)$/i.exec(out)?.[1]?.toLowerCase();
+    if (!kind) throw new Error('Name an output file ending in .xlsx or .pdf');
+    const r = analyzeProject(read());
+    writeFileSync(out, kind === 'xlsx' ? (await import('@gdt-stackup/report/excel')).excelReport(r) : (await import('@gdt-stackup/report/pdf')).pdfReport(r));
+    console.log(`Saved ${out}`);
+    return 0;
+  }
+  if (command === 'sources') {
+    if (v.json) console.log(JSON.stringify(SOURCES, null, 2));
+    else for (const s of Object.values(SOURCES)) console.log(`${s.standard}\n  ${s.provides}\n  ${s.checked}\n${s.links.map((l) => `  ${l.label}: ${l.url}`).join('\n')}\n`);
+    return 0;
   }
   if (command === 'validate') {
     const issues = validateProject(read());
@@ -86,7 +105,7 @@ function main(): number {
   throw new Error(`Unknown command "${command}"\n\n${HELP}`);
 }
 
-try { process.exitCode = main(); } catch (e) {
+try { process.exitCode = await main(); } catch (e) {
   console.error(e instanceof ProjectError ? `Project has ${e.issues.length} problem(s):\n${e.message}` : (e as Error).message);
   process.exitCode = 2;
 }

@@ -1,0 +1,1 @@
+{ "name": "@gdt-stackup/web", "version": "0.1.0", "private": true, "type": "module", "scripts": { "dev": "vite", "build": "vite build" }, "dependencies": { "@fontsource/ibm-plex-sans": "^5.3.1", "@fontsource/ibm-plex-sans-condensed": "^5.3.1", "@gdt-stackup/engine": "0.1.0", "@gdt-stackup/report": "0.1.0" }, "devDependencies": { "vite": "^8.4.5" } }

@@ -1,13 +1,20 @@
 import { toleranceAt, type Model, type Node } from './model.ts';
+import { fastenerSources, labelFor, sourcesFor, type SourceId } from './sources.ts';
 import type { BoltedMate } from './types.ts';
 import { EPS, fromMm, toMm } from './units.ts';
 
 export interface PairResult {
   first: string; second: string;
+  /** Governing hole sizes. A tapped or pressed pattern has none. */
+  firstHole: number; secondHole?: number;
+  firstLabel?: string; secondLabel?: string;
+  firstSources: SourceId[]; secondSources: SourceId[];
   /** Position tolerances used, diametral. */
   firstTolerance: number; secondTolerance: number;
   /** Multiplier on the second tolerance: 1 + 2P/D for a tapped or pressed hole without a projected zone. */
   tiltFactor: number;
+  /** Set when tilt applies: P and D in the factor. */
+  projection?: number; engagement?: number;
   used: number; available: number; margin: number; pass: boolean;
   /** Smallest first-pattern hole that passes, all else unchanged. */
   minFirstHole: number;
@@ -18,7 +25,7 @@ export interface PairResult {
   split: { ratio: number; first: number; second: number };
 }
 export interface PatternResult {
-  id: string; name: string; case: 'floating' | 'fixed'; fastener: string; fastenerMax: number; count: number;
+  id: string; name: string; case: 'floating' | 'fixed'; fastener: string; fastenerMax: number; fastenerSources: SourceId[]; count: number;
   pairs: PairResult[]; pass: boolean; warnings: string[];
 }
 
@@ -40,11 +47,14 @@ export function analyzePattern(model: Model, mate: BoltedMate): PatternResult {
   const holder = holders[0], clear = nodes.filter((n) => !isFixed(n));
   const lower = mate.locatedBy === 'pattern', ratio = mate.splitRatio ?? 0.5;
   const pairs: PairResult[] = [];
-  const add = (a: Node, b: Node, tb: number, k: number, extra: number, holeB?: number) => {
+  const add = (a: Node, b: Node, tb: number, k: number, extra: number, holeB?: number, tilt?: { projection: number; engagement: number }) => {
     const A = worstHole(model, a, lower), room = A.hole - f.max;
     const available = room + extra, used = A.tol + k * tb, total = available / (ratio + (1 - ratio) * k);
     pairs.push({
-      first: a.ref, second: b.ref, firstTolerance: fromMm(A.tol, u), secondTolerance: fromMm(tb, u), tiltFactor: k,
+      first: a.ref, second: b.ref, firstHole: fromMm(A.hole, u), ...(holeB === undefined ? {} : { secondHole: fromMm(holeB, u) }),
+      ...(labelFor(model, a.ref) ? { firstLabel: labelFor(model, a.ref)! } : {}), ...(labelFor(model, b.ref) ? { secondLabel: labelFor(model, b.ref)! } : {}),
+      firstSources: sourcesFor(model, a.ref), secondSources: sourcesFor(model, b.ref), ...tilt,
+      firstTolerance: fromMm(A.tol, u), secondTolerance: fromMm(tb, u), tiltFactor: k,
       used: fromMm(used, u), available: fromMm(available, u), margin: fromMm(available - used, u), pass: available - used >= -EPS,
       minFirstHole: fromMm(A.hole - (available - used), u),
       ...(holeB === undefined ? {} : { minSecondHole: fromMm(holeB - (available - used), u) }),
@@ -58,13 +68,15 @@ export function analyzePattern(model: Model, mate: BoltedMate): PatternResult {
     for (const n of clear) {
       height += toMm(n.pattern!.thickness ?? 0, n.units);
       const zone = p.projected === true ? Infinity : typeof p.projected === 'number' ? toMm(p.projected, holder.units) : 0;
-      let k = 1;
+      let k = 1, tilt;
       if (zone < height - EPS) {
         // Tilt is limited over the zone actually controlled; a short projected zone counts as no projection.
-        k = 1 + (2 * height) / toMm(p.engagement!, holder.units);
+        const engagement = toMm(p.engagement!, holder.units);
+        k = 1 + (2 * height) / engagement;
+        tilt = { projection: fromMm(height, u), engagement: fromMm(engagement, u) };
         if (zone > 0) warnings.push(`${holder.ref}: projected zone is shorter than the ${fromMm(height, u)} ${u} projection through ${n.ref}, so it was treated as not projected`);
       }
-      add(n, holder, t, k, 0);
+      add(n, holder, t, k, 0, undefined, tilt);
     }
   } else
     for (let i = 0; i < clear.length; i++)
@@ -72,6 +84,11 @@ export function analyzePattern(model: Model, mate: BoltedMate): PatternResult {
         const B = worstHole(model, clear[j]!, lower);
         add(clear[i]!, clear[j]!, B.tol, 1, B.hole - f.max, B.hole);
       }
-  return { id: mate.id, name: mate.name ?? mate.id, case: holder ? 'fixed' : 'floating', fastener: f.name, fastenerMax: fromMm(f.max, u),
+  if (!holder && pairs.every((p) => p.pass))
+    for (const n of clear) {
+      const w = worstHole(model, n, lower);
+      if (w.tol > w.hole - f.max + EPS) warnings.push(`${n.ref} uses more than its own clearance. It passes by sharing the other part's; the Y14.5 formula H = F + T, applied to each part, would not pass it`);
+    }
+  return { id: mate.id, name: mate.name ?? mate.id, case: holder ? 'fixed' : 'floating', fastener: f.name, fastenerMax: fromMm(f.max, u), fastenerSources: fastenerSources(model, mate.fastener),
     count: nodes[0]!.pattern!.count, pairs, pass: pairs.every((p) => p.pass), warnings };
 }

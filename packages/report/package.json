@@ -1,0 +1,1 @@
+{ "name": "@gdt-stackup/report", "version": "0.1.0", "type": "module", "exports": { "./excel": "./src/excel.ts", "./pdf": "./src/pdf.ts" }, "dependencies": { "@gdt-stackup/engine": "0.1.0", "fflate": "^0.8.2", "jspdf": "^4.2.1", "jspdf-autotable": "^5.0.9" } }

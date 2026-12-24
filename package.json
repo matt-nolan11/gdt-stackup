@@ -1,15 +1,25 @@
 {
   "name": "gdt-stackup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
-  "workspaces": ["packages/*"],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "gdt": "node packages/cli/src/main.ts",
+    "dev": "npm run dev -w @gdt-stackup/web",
+    "build": "npm run build -w @gdt-stackup/web",
+    "readme": "node scripts/readme.ts",
     "test": "node --test \"packages/*/test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run readme -- --check"
   },
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.9.0" }
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
 }

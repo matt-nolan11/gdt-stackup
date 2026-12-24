@@ -1,10 +1,15 @@
 import { isInternal, matingBoundary, type Limits, type Model } from './model.ts';
+import { labelFor, sourcesFor, type SourceId } from './sources.ts';
 import type { FitMate } from './types.ts';
 import { EPS, fromMm, toMm } from './units.ts';
 
 export interface FitResult {
   id: string; name: string; internal: string; external: string;
   internalSize: Limits; externalSize: Limits;
+  /** Set when the size came from a table, e.g. "20 H7". */
+  internalLabel?: string; externalLabel?: string;
+  internalSources: SourceId[]; externalSources: SourceId[];
+  limits?: { min?: number; max?: number };
   minClearance: number; maxClearance: number;
   type: 'clearance' | 'transition' | 'interference';
   /** Present when either feature carries a position callout. */
@@ -22,9 +27,14 @@ export function analyzeFit(model: Model, mate: FitMate): FitResult {
   const r: FitResult = {
     id: mate.id, name: mate.name ?? mate.id, internal: i.ref, external: e.ref,
     internalSize: { min: fromMm(si.min, u), max: fromMm(si.max, u) }, externalSize: { min: fromMm(se.min, u), max: fromMm(se.max, u) },
+    internalSources: sourcesFor(model, i.ref), externalSources: sourcesFor(model, e.ref),
     minClearance: fromMm(min, u), maxClearance: fromMm(max, u),
     type: min >= -EPS ? 'clearance' : max <= EPS ? 'interference' : 'transition',
   };
+  const li = labelFor(model, i.ref), le = labelFor(model, e.ref);
+  if (li) r.internalLabel = li;
+  if (le) r.externalLabel = le;
+  if (mate.limits) r.limits = mate.limits;
   const checks: boolean[] = [];
   if (i.feature?.position || e.feature?.position) {
     const bi = matingBoundary(si, true, i.feature?.position, i.units), be = matingBoundary(se, false, e.feature?.position, e.units);
