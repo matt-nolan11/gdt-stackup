@@ -1,8 +1,9 @@
 import { analyzeFit, analyzePattern, analyzeStack, b41Classes, buildEdges, findFastener, findPaths, fromMm, listFasteners, resolveSize, sourcesForFastener, sourcesForSize, validId, ID_RULE, type BoltedMate, type FitMate, type Issue, type SizeSpec, type Units } from '@gdt-stackup/engine';
 import { h } from './dom.ts';
 import { sourceIcon } from './sources.ts';
+import { helpLink } from './guide.ts';
 import { chainNote, chainView, stackRanges } from './view.ts';
-import { addCopy, assemblyNames, copiesOf, evaluate, items, parseNumber, reachable, removeCopy, removeDimension, removeFeature, removeMate, removePart, renameCopy, renameInPart, renameMate, renamePart, unique, type Draft, type Evaluation, type Obj, type Removed } from './state.ts';
+import { addCopy, assemblyNames, contactToGap, copiesOf, evaluate, explainPaths, items, parseNumber, reachable, removeCopy, removeDimension, removeFeature, removeMate, removePart, renameCopy, renameInPart, renameMate, renamePart, unique, type Draft, type Evaluation, type Obj, type Removed } from './state.ts';
 
 export interface Host {
   draft: () => Draft;
@@ -157,8 +158,8 @@ export class Editor {
     d.addEventListener('toggle', () => { if (d.open) this.open.add(path); else this.open.delete(path); });
     return d;
   }
-  private list(title: string, empty: string, cards: HTMLElement[], ...add: HTMLElement[]): HTMLElement {
-    return h('section', { class: 'list' }, h('h3', {}, title), ...(cards.length ? cards : [h('p', { class: 'quiet' }, empty)]), h('div', { class: 'actions' }, ...add));
+  private list(title: string, help: Parameters<typeof helpLink>[0], empty: string, cards: HTMLElement[], ...add: HTMLElement[]): HTMLElement {
+    return h('section', { class: 'list' }, h('h3', {}, title, ' ', helpLink(help, title.toLowerCase())), ...(cards.length ? cards : [h('p', { class: 'quiet' }, empty)]), h('div', { class: 'actions' }, ...add));
   }
   private button(label: string, run: () => void): HTMLElement { return h('button', { type: 'button', onclick: run }, label); }
   private sizeText(o: Obj): string {
@@ -241,9 +242,9 @@ export class Editor {
     return [h('div', { class: 'head', 'data-item': path }, h('h2', {}, part.id), this.remove(part.id, () => { this.open.clear(); this.selected = 'project'; return removePart(p, part); })),
       h('div', { class: 'row' }, this.rename(part.id, `${path}.id`, () => [...p.parts.map((x: Obj) => x.id), ...assemblyNames(p)].filter((x) => x !== part.id), (to) => renamePart(p, part, to)), this.text(part, 'number', `${path}.number`, 'Part number'), this.text(part, 'revision', `${path}.revision`, 'Revision'), this.units(part, path, p.units, 'Project')),
       h('p', { class: 'quiet' }, 'Changing units keeps the numbers as typed.'),
-      this.list('Features', 'Add the holes, pins, slots, tabs and faces that mate or carry a dimension.', features, ...Object.keys(KINDS).map((k) => this.button(`Add ${KINDS[k]!.toLowerCase()}`, () => newFeature(k)))),
-      this.list('Bolt patterns', 'Add groups of holes that share one position callout.', patterns, ...Object.keys(PAT).map((k) => this.button(`Add ${PAT[k]!.toLowerCase()}`, () => newPattern(k)))),
-      this.list('Dimensions', 'Dimensions between features are what stacks are traced through.', dimensions, this.button('Add distance', () => add('dimensions', { id: unique('Distance', dimId()), type: 'linear', from: '', to: '' })), this.button('Add runout, position or play', () => add('dimensions', { id: unique('Coaxial control', dimId()), type: 'coaxial', from: '', to: '', control: 'runout' }))),
+      this.list('Features', 'parts', 'Add the holes, pins, slots, tabs and faces that mate or carry a dimension.', features, ...Object.keys(KINDS).map((k) => this.button(`Add ${KINDS[k]!.toLowerCase()}`, () => newFeature(k)))),
+      this.list('Bolt patterns', 'patterns', 'Add groups of holes that share one position callout.', patterns, ...Object.keys(PAT).map((k) => this.button(`Add ${PAT[k]!.toLowerCase()}`, () => newPattern(k)))),
+      this.list('Dimensions', 'dimensions', 'Dimensions between features are what stacks are traced through.', dimensions, this.button('Add distance', () => add('dimensions', { id: unique('Distance', dimId()), type: 'linear', from: '', to: '' })), this.button('Add runout, position or play', () => add('dimensions', { id: unique('Coaxial control', dimId()), type: 'coaxial', from: '', to: '', control: 'runout' }))),
       h('section', { class: 'list' }, h('h3', {}, 'Copies in the assembly'), h('p', { class: 'quiet' }, copies.length ? 'Each copy varies on its own.' : 'Used once. Add a copy if the assembly has more than one, such as a pair of bearings.'),
         ...copies.map((c) => { const n = p.instances.indexOf(c); return h('div', { class: 'row', 'data-item': `project.instances[${n}]` }, this.rename(c.id, `project.instances[${n}].id`, () => assemblyNames(p).filter((x) => x !== c.id), (to) => renameCopy(p, c.id, to), 'Copy name'), copies.length > 1 && this.remove(c.id, () => removeCopy(p, c.id))); }),
         h('div', { class: 'actions' }, this.button('Add a copy', () => this.act(() => { addCopy(p, part); }))))];
@@ -296,7 +297,7 @@ export class Editor {
       });
     }
     const label = m.name ?? m.id, name = m.name !== undefined ? this.text(m, 'name', `${path}.name`, 'Name') : this.rename(m.id, `${path}.id`, () => p.mates.filter((x: Obj) => x !== m).map((x: Obj) => x.id), (to) => renameMate(p, m, to));
-    return [h('div', { class: 'head', 'data-item': path }, h('h2', {}, label), this.remove(label, () => { this.selected = 'project'; return removeMate(p, m); })), h('p', { class: 'quiet' }, MATES[m.type] ?? m.type), h('div', { class: 'row' }, name), ...body, h('span', { class: 'message' }), out];
+    return [h('div', { class: 'head', 'data-item': path }, h('h2', {}, label), this.remove(label, () => { this.selected = 'project'; return removeMate(p, m); })), h('p', { class: 'quiet' }, MATES[m.type] ?? m.type, ' ', helpLink(m.type === 'bolted' ? 'bolts' : m.type === 'fit' ? 'fits' : 'contacts', MATES[m.type]!.toLowerCase())), h('div', { class: 'row' }, name), ...body, h('span', { class: 'message' }), out];
   }
 
   /* Stacks */
@@ -306,7 +307,7 @@ export class Editor {
   private stack(i: number): Kids {
     const p = this.p, s = p.stacks[i] as Obj, path = `project.stacks[${i}]`, radial = s.direction === 'radial', out = h('div', { class: 'live', role: 'status' });
     s.start ??= { ref: '' }; s.end ??= { ref: '' };
-    const { model } = evaluate(p), edges = model ? buildEdges(model) : [], near = s.start.ref ? reachable(edges, s.direction, s.start.ref) : null;
+    const now = evaluate(p), { model } = now, edges = model ? buildEdges(model) : [], near = s.start.ref ? reachable(edges, s.direction, s.start.ref) : null;
     const every = [...this.refs('features', radial ? ['hole', 'pin'] : null), ...this.refs('patterns', null)];
     const joined = every.map(([g, l]): [string, Option[]] => [g, l.filter(([v]) => near?.has(v))]), apart = every.flatMap(([, l]) => l.filter(([v]) => !near?.has(v)));
     const sized = (ref: string) => { const k = this.nodeKind(ref); return !!k && k !== 'plane' && k !== 'pattern'; };
@@ -349,16 +350,32 @@ export class Editor {
           for (const k of ['start', 'end'] as const) setEnd(k, v === 'radial' && !['hole', 'pin', 'pattern'].includes(this.nodeKind(s[k].ref) ?? '') ? '' : s[k].ref, v);
         })),
       end('start', 'Start at', every), end('end', 'End at', near ? [...joined, ['Not connected to the start', apart]] : every),
-      h('p', { class: 'quiet' }, radial ? 'The result is the end radius minus the start radius. For a gap, start at the inner part.' : 'The result is the distance from start to end, positive in the plus direction.'),
+      h('p', { class: 'quiet' }, radial ? 'The result is the end radius minus the start radius. For a gap, start at the inner part.' : 'The result is the distance from start to end, positive in the plus direction.', ' ', helpLink('stacks', 'stacks')),
       h('div', { class: 'actions' }, this.button('Swap ends', () => this.act(() => { [s.start, s.end] = [s.end, s.start]; if (s.path) s.path = [...s.path].reverse(); }))),
       s.start.ref && s.end.ref && !found.length ? h('div', { class: 'note' }, h('p', {}, `Nothing connects these two in a ${s.direction} stack yet. ${near && near.size > 1 ? `From the start you can reach ${[...near].filter((x) => x !== s.start.ref).slice(0, 8).map((x) => x.replace('.', ': ')).join(', ')}.` : 'No dimension or mate leads away from the start in this direction.'}`),
         h('p', {}, radial ? 'Add a fit, a bolted joint, or a runout, position or play control to bridge the gap.' : 'Add a distance or a mate to bridge the gap.')) : null,
+      this.reasons(found, now),
       found.length > 1 || s.path ? h('fieldset', { class: 'paths' }, h('legend', {}, `${found.length === 8 ? 'The 8 shortest paths are listed' : `${found.length} path${found.length === 1 ? '' : 's'} found`}. Choose the one that sets this distance in the real assembly.`),
         choice(!s.path, 'Shortest path, updated if the model changes', found[0] ? words(found[0]) : ''), ...found.map((q) => choice(same(q), `Always this one, ${q.length} step${q.length === 1 ? '' : 's'}`, words(q), q.map((x) => x.edge.id))),
         s.path && !found.some(same) ? choice(true, 'Path set in the project file', s.path.join(', '), s.path) : null) : null,
       h('span', { class: 'message' }),
       h('div', { class: 'row' }, this.number(lim, 'min', `${path}.limits.min`, 'Smallest allowed', { after: tidy }), this.number(lim, 'max', `${path}.limits.max`, 'Largest allowed', { after: tidy }), this.number(s, 'rssFactor', `${path}.rssFactor`, 'RSS safety factor', { hint: '1.5 if empty' })),
       out, contributors.length ? more : null];
+  }
+  /** Says what in the model gives a stack several paths, and offers the usual fix. */
+  private reasons(found: Parameters<typeof explainPaths>[1], e: Evaluation): HTMLElement | null {
+    if (found.length < 2 || !e.model) return null;
+    const names = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]!);
+    return h('div', { class: 'note why' }, h('p', {}, h('b', {}, 'Why there is more than one path')), ...explainPaths(e.model, found).map((r) => {
+      if (r.kind === 'dimensions') return h('p', {}, `${r.part} has more dimensions than it needs between the same features: ${names(r.names)}. Keep the ones on the drawing and delete the rest, or choose the path the drawing tolerances.`);
+      if (r.kind === 'mates') return h('p', {}, `${names(r.names)} join the same parts. Usually a face contact or a tight fit sets the position and looser joints follow, so choose the path through the one that sets it.`);
+      return h('div', {}, h('p', {}, `${names(r.names)} form a loop, so tolerances will not let them all touch at once. If one of them should have a gap, turn it into a check:`),
+        h('div', { class: 'actions' }, ...r.ids.map((id, n) => this.button(`Check the gap at ${r.names[n]}`, () => {
+          let at = 0;
+          this.act(() => { at = contactToGap(this.p, id); this.selected = `stack:${at}`; });
+          this.host.toast(`Replaced the contact ${r.names[n]} with a gap check`);
+        }))), h('p', { class: 'quiet' }, 'This removes that contact and adds a stack that must stay above zero. It assumes the faces are meant to be apart, so swap the ends if they would overlap instead.'));
+    }));
   }
   private addStack(): void {
     const p = this.p, n = items(p, 'stacks').length;
@@ -368,7 +385,7 @@ export class Editor {
 
   private project(): Kids {
     const p = this.p;
-    return [h('div', { class: 'head' }, h('h2', {}, 'Project')), h('div', { class: 'row' }, this.text(p, 'name', 'project.name', 'Name'), this.select(p.units, [['mm', 'Millimeters'], ['in', 'Inches']], 'project.units', 'Units', (v) => { p.units = v; }, 'For results, and for parts that do not set their own')),
+    return [h('div', { class: 'head' }, h('h2', {}, 'Project'), helpLink('start', 'getting started')), h('div', { class: 'row' }, this.text(p, 'name', 'project.name', 'Name'), this.select(p.units, [['mm', 'Millimeters'], ['in', 'Inches']], 'project.units', 'Units', (v) => { p.units = v; }, 'For results, and for parts that do not set their own')),
       h('p', { class: 'quiet' }, 'Changing units keeps the numbers as typed.'),
       items(p, 'parts').length ? h('p', {}, 'Choose a part, mate or stack to edit it.') : h('div', { class: 'start' }, h('p', {}, 'Start with the parts, then add the mates that join them and the stacks to check.'), h('button', { type: 'button', class: 'main', onclick: () => this.addPart() }, 'Add the first part'))];
   }

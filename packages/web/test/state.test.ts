@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { analyzeProject, buildEdges, validateProject } from '@gdt-stackup/engine';
-import { addCopy, blank, evaluate, parseNumber, reachable, removeCopy, removeFeature, removePart, renameCopy, renameInPart, renameMate, renamePart, results, unique, type Draft } from '../src/state.ts';
+import { analyzeProject, buildEdges, findPaths, validateProject } from '@gdt-stackup/engine';
+import { addCopy, blank, contactToGap, evaluate, explainPaths, parseNumber, reachable, removeCopy, removeFeature, removePart, renameCopy, renameInPart, renameMate, renamePart, results, unique, type Draft } from '../src/state.ts';
 
 const load = (n: string): Draft => JSON.parse(readFileSync(new URL(`../../../examples/${n}.json`, import.meta.url), 'utf8'));
 const mean = (p: Draft) => analyzeProject(p, { samples: 100 }).stacks[0]!.worstCase.max;
@@ -74,4 +74,29 @@ test('reachable features follow the stack direction', () => {
   assert.equal(reachable(edges, 'radial', 'rotor.tip').size, 6);
   p.mates.pop();
   assert.deepEqual([...reachable(buildEdges(evaluate(p).model!), 'radial', 'rotor.tip')].sort(), ['rotor.shaft', 'rotor.tip']);
+});
+
+const why = (p: Draft, a: string, b: string) => { const m = evaluate(p).model!; return explainPaths(m, findPaths(buildEdges(m), 'linear', a, b)); };
+/** A cover that seats on both a housing rim and a bearing. */
+const cover = (depth: number): Draft => ({ schemaVersion: 1, name: 'c', units: 'mm', parts: [
+  { id: 'housing', features: [{ id: 'floor', kind: 'plane' }, { id: 'rim', kind: 'plane' }], dimensions: [{ id: 'depth', type: 'linear', from: 'floor', to: 'rim', nominal: depth, upper: 0.05, lower: -0.05 }] },
+  { id: 'bearing', features: [{ id: 'bottom', kind: 'plane' }, { id: 'top', kind: 'plane' }], dimensions: [{ id: 'width', type: 'linear', from: 'bottom', to: 'top', nominal: 8, upper: 0, lower: -0.12 }] },
+  { id: 'cover', features: [{ id: 'under', kind: 'plane' }, { id: 'outer', kind: 'plane' }], dimensions: [{ id: 'thick', type: 'linear', from: 'under', to: 'outer', nominal: 5, upper: 0.1, lower: -0.1 }] }],
+  mates: [{ id: 'seat', type: 'contact', a: 'housing.floor', b: 'bearing.bottom' }, { id: 'on rim', type: 'contact', a: 'housing.rim', b: 'cover.under' }, { id: 'on bearing', type: 'contact', a: 'bearing.top', b: 'cover.under' }] });
+test('several paths are explained by what causes them', () => {
+  assert.deepEqual(why(cover(8), 'housing.floor', 'cover.outer').map((r) => [r.kind, [...r.names].sort()]), [['contacts', ['on bearing', 'on rim', 'seat']]]);
+  const p = load('4-axial-stack'), h = p.parts[0];
+  h.features.push({ id: 'rib', kind: 'plane' });
+  h.dimensions.push({ id: 'a', type: 'linear', from: 'shoulder', to: 'rib', nominal: 10, upper: 0, lower: 0 }, { id: 'b', type: 'linear', from: 'rib', to: 'face', nominal: 18.2, upper: 0, lower: 0 });
+  assert.deepEqual(why(p, 'brg2.right', 'housing.face').map((r) => [r.kind, r.kind === 'dimensions' && r.part, [...r.names].sort()]), [['dimensions', 'housing', ['a', 'b', 'depth']]]);
+  assert.deepEqual(why(load('4-axial-stack'), 'brg2.right', 'housing.face'), []);
+});
+test('a doubtful contact becomes a gap check with the right size', () => {
+  const p = cover(8.2); p.stacks = [{ id: 's', direction: 'linear', start: { ref: 'housing.floor' }, end: { ref: 'cover.outer' }, path: ['seat', 'bearing.width', 'on bearing', 'cover.thick'] }];
+  assert.equal(contactToGap(p, 'on bearing'), 1);
+  assert.equal(p.mates.length, 2); assert.equal(p.stacks[0].path, undefined);
+  const r = analyzeProject(p, { samples: 10 }).stacks;
+  assert.deepEqual(r[0]!.otherPaths, []);
+  // depth 8.2 +/-0.05 less width 7.94 +/-0.06
+  assert.ok(Math.abs(r[1]!.worstCase.min - 0.15) < 1e-9 && Math.abs(r[1]!.worstCase.max - 0.37) < 1e-9); assert.equal(r[1]!.worstCase.pass, true);
 });

@@ -1,5 +1,5 @@
 /** Project editing without any page code, so it can be tested on its own. Drafts may be incomplete. */
-import { analyzeProject, analyzeStack, buildEdges, Model, validateProject, type Edge, type Issue, type Project, type Stack, type ProjectResult } from '@gdt-stackup/engine';
+import { analyzeProject, type Step, analyzeStack, buildEdges, Model, validateProject, type Edge, type Issue, type Project, type Stack, type ProjectResult } from '@gdt-stackup/engine';
 
 export type Obj = Record<string, any>;
 export type Draft = Obj;
@@ -149,6 +149,33 @@ export function reachable(edges: Edge[], direction: Stack['direction'], start: s
   for (let at = queue.pop(); at !== undefined; at = queue.pop())
     for (const e of edges) if (e.directions.includes(direction)) for (const [a, b] of [[e.from, e.to], [e.to, e.from]] as const) if (a === at && !seen.has(b)) { seen.add(b); queue.push(b); }
   return seen;
+}
+
+export type PathReason = { kind: 'dimensions'; part: string; names: string[] } | { kind: 'contacts' | 'mates'; ids: string[]; names: string[] };
+/** Why several paths join the same two ends, judged from where each one leaves the shortest. */
+export function explainPaths(model: Model, paths: Step[][]): PathReason[] {
+  const dims = new Map(model.dimensions().map((d) => [d.id, d])), mates = new Map((model.project.mates ?? []).map((m) => [m.id, m])), out = new Map<string, PathReason>();
+  for (const other of paths.slice(1)) {
+    const [a, b] = [paths[0]!, other].map((q) => new Map(q.map((s) => [s.edge.id, s.edge])));
+    const loop = [...[...a!.values()].filter((e) => !b!.has(e.id)), ...[...b!.values()].filter((e) => !a!.has(e.id))];
+    const joins = [...new Set(loop.filter((e) => !dims.has(e.id)).map((e) => e.id.split(':')[0]!))].flatMap((id) => mates.get(id) ?? []);
+    const add = (r: PathReason) => out.set(JSON.stringify(r.kind === 'dimensions' ? [r.kind, r.part, [...r.names].sort()] : [r.kind, [...r.ids].sort()]), r);
+    if (!joins.length) for (const part of new Set(loop.map((e) => dims.get(e.id)!.instance))) add({ kind: 'dimensions', part, names: loop.filter((e) => dims.get(e.id)!.instance === part).map((e) => dims.get(e.id)!.dim.name ?? dims.get(e.id)!.dim.id) });
+    else {
+      const contacts = joins.filter((m) => m.type === 'contact'), pick = contacts.length > 1 ? contacts : joins;
+      add({ kind: contacts.length > 1 ? 'contacts' : 'mates', ids: pick.map((m) => m.id), names: pick.map((m) => m.name ?? m.id) });
+    }
+  }
+  return [...out.values()];
+}
+/** Replaces a contact that cannot be relied on with a stack that must keep its faces apart. Returns the stack's index. */
+export function contactToGap(p: Draft, id: string): number {
+  const m = items(p, 'mates').find((x) => x.id === id)!, s: Obj = { id: unique(`Gap at ${m.name ?? m.id}`, items(p, 'stacks').map((x) => x.id)), direction: 'linear', start: { ref: m.a }, end: { ref: m.b }, limits: { min: 0 } };
+  removeMate(p, m);
+  (p.stacks ??= []).push(s);
+  const model = evaluate(p).model, x = model?.project.stacks?.find((q) => q.id === s.id);
+  try { if (x && analyzeStack(model!, x, { samples: 1 }).mean < 0) [s.start, s.end] = [s.end, s.start]; } catch { /* the stack page explains */ }
+  return p.stacks.length - 1;
 }
 
 export interface Skipped { label: string; path: string; message: string }

@@ -1,5 +1,6 @@
 import type { FitResult, PatternResult, ProjectResult, StackResult, SourceId } from '@gdt-stackup/engine';
 import { h, svg } from './dom.ts';
+import { helpLink } from './guide.ts';
 import { sourceIcon, sourceList } from './sources.ts';
 
 const verdict = (p: boolean | undefined) => p !== undefined && h('strong', { class: p ? 'pass' : 'fail' }, p ? 'Pass' : 'Fail');
@@ -53,7 +54,7 @@ function table(head: string[], right: number[], rows: (Node | string | null | fa
 function fits(r: ProjectResult, n: Num): HTMLElement {
   const size = (ref: string, z: FitResult['internalSize'], label: string | undefined, ids: SourceId[]) =>
     h('div', {}, h('span', { class: 'ref' }, ref), h('span', {}, `${n(z.min)} to ${n(z.max)}`), tableSize(label, ids));
-  return h('section', { class: 'block', id: 'fits' }, h('h2', {}, 'Fits'), table(['Fit', 'Hole or slot', 'Pin or tab', 'Clearance', 'Type', 'Result'], [3], r.fits.map((f) => [f.name,
+  return h('section', { class: 'block', id: 'fits' }, h('h2', {}, 'Fits ', helpLink('fits', 'fits')), table(['Fit', 'Hole or slot', 'Pin or tab', 'Clearance', 'Type', 'Result'], [3], r.fits.map((f) => [f.name,
     size(f.internal, f.internalSize, f.internalLabel, f.internalSources), size(f.external, f.externalSize, f.externalLabel, f.externalSources),
     h('div', {}, h('span', {}, `${n(f.minClearance)} to ${n(f.maxClearance)}`), f.boundary ? h('span', { class: 'ref' }, `boundary margin ${n(f.boundary.margin)}`) : null), cap(f.type), verdict(f.pass)]), 'Fits'),
     r.fits.some((f) => f.minClearance < 0) && h('p', { class: 'quiet' }, 'Negative clearance is interference.'));
@@ -91,8 +92,8 @@ export function resultView(r: ProjectResult): HTMLElement[] {
   return [
     h('div', { class: 'intro' }, h('h1', {}, r.name), h('p', {}, `${r.standard}, values in ${r.units === 'mm' ? 'millimeters' : 'inches'}. `,
       checks.length ? h('span', { class: failed ? 'fail' : 'pass' }, failed ? `${failed} of ${checks.length} checks fail.` : `${checks.length === 1 ? 'The only check passes' : `All ${checks.length} checks pass`}.`) : 'No limits are set, so nothing is judged.')),
-    ...(r.stacks.length ? [h('section', { class: 'block', id: 'stacks' }, h('h2', {}, r.stacks.length > 1 ? 'Stacks' : 'Stack'), ...r.stacks.map((s) => stack(s, n)))] : []),
-    ...(r.patterns.length ? [h('section', { class: 'block', id: 'patterns' }, h('h2', {}, 'Bolt patterns', sourceIcon(['fastenerFormulas'], 'the fastener formulas')), ...r.patterns.map((p) => pattern(p, n)))] : []),
+    ...(r.stacks.length ? [h('section', { class: 'block', id: 'stacks' }, h('h2', {}, r.stacks.length > 1 ? 'Stacks' : 'Stack', ' ', helpLink('results', 'reading stack results')), ...r.stacks.map((s) => stack(s, n)))] : []),
+    ...(r.patterns.length ? [h('section', { class: 'block', id: 'patterns' }, h('h2', {}, 'Bolt patterns', sourceIcon(['fastenerFormulas'], 'the fastener formulas'), helpLink('bolts', 'bolted joints')), ...r.patterns.map((p) => pattern(p, n)))] : []),
     ...(r.fits.length ? [fits(r, n)] : []),
     sourceList(r.sources),
   ];

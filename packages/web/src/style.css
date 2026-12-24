@@ -20,7 +20,7 @@ h3 { font-size: 1.05rem; font-weight: 600; }
 .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; padding: .6rem max(1rem, calc((100vw - 68rem) / 2)); background: var(--navy); border-bottom: 1px solid var(--rule); }
 .brand { color: var(--cream); font-weight: 600; text-decoration: none; }
 .tools, .views { display: flex; gap: .5rem; align-items: center; }
-.views { gap: 0; } .views button { border-radius: 0; } .views button:first-child { border-radius: 3px 0 0 3px; } .views button + button { border-left: 0; border-radius: 0 3px 3px 0; }
+.views { gap: 0; } .views button { border-radius: 0; } .views button:first-child { border-radius: 3px 0 0 3px; } .views button + button { border-left: 0; } .views button:last-child { border-radius: 0 3px 3px 0; }
 .views [aria-pressed='true'] { background: var(--cream); color: var(--navy); font-weight: 600; }
 button, select { font: inherit; font-size: .9rem; color: inherit; background: var(--deck); border: 1px solid var(--rule); border-radius: 3px; padding: .4rem .75rem; min-height: 2.4rem; }
 button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--gold); }
@@ -50,6 +50,13 @@ main > * + * { margin-top: 3rem; }
 h4 { font-size: 1rem; font-weight: 600; } .item > h4 { margin-top: 1.6rem; }
 .paths { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: .5rem; } .paths legend { font-size: .875rem; color: var(--soft); padding: 0 0 .4rem; } .paths label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem .6rem; background: var(--deck); padding: .6rem .8rem; border-radius: 3px; cursor: pointer; } .paths small { grid-column: 2; color: var(--soft); font-size: .85rem; overflow-wrap: anywhere; } input[type='radio'] { width: 1.1rem; height: 1.1rem; margin: .2rem 0 0; }
 .live > * + * { margin-top: 1rem; } .advanced > * + * { margin-top: .8rem; }
+.help { min-height: 0; padding: 0 .2rem; border: 0; background: none; color: var(--gold); font-size: .875rem; font-weight: 400; text-decoration: underline; text-underline-offset: .18em; }
+.why > * + * { margin-top: .6rem; } .why .actions { margin: .5rem 0; } .hello .actions { margin-top: .6rem; }
+.guide { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; } .guide .tree a { color: var(--cream); text-decoration: none; padding: .4rem .75rem; } .guide .tree a:hover { background: var(--deck); }
+.guide-body { max-width: 44rem; } .guide-body section { margin-top: 2.8rem; outline: none; } .guide-body section > * + * { margin-top: .8rem; } .guide-body ul, .guide-body ol { padding-left: 1.3rem; } .guide-body li + li { margin-top: .4rem; } .guide-body li::marker { color: var(--gold); }
+.terms div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .1rem 1.2rem; padding: .5rem 0; border-bottom: 1px solid var(--rule); } .terms dt { font-weight: 600; }
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; } .figures.wide { grid-template-columns: minmax(0, 26rem); } .figures svg { background: var(--deck); width: 100%; padding: .4rem; } .figures text { fill: var(--cream); font-size: 11px; } .plate { fill: #5d7090; } .plate.two { fill: #41536f; } .bolt { fill: var(--gold); } .figures .on-gold { fill: var(--navy); } .mark { stroke: var(--fail); stroke-width: 1.5; fill: none; }
+.info.sample { cursor: default; } .sign { display: none; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .97rem; }
 th, td { text-align: left; padding: .55rem 1.2rem .55rem 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
@@ -112,12 +119,13 @@ input:not([type='checkbox'], [type='radio']) { font: inherit; color: inherit; ba
 .outcome { background: var(--deck); padding: 1rem 1.2rem; display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: center; } .outcome:empty { display: none; } .outcome b { font-size: 1.15rem; font-variant-numeric: tabular-nums; } .outcome .quiet { flex-basis: 100%; } .outcome strong { margin-left: auto; }
 .start { padding: 1.5rem; background: var(--deck); } .start button { margin-top: .8rem; }
 @media (max-width: 52rem) {
-  .editor { grid-template-columns: minmax(0, 1fr); gap: 1.8rem; } .tree { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: .4rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--rule); } .tree h3 { flex-basis: 100%; margin-top: .5rem; } .tree [data-nav] { background: var(--deck); }
+  .editor, .guide { grid-template-columns: minmax(0, 1fr); gap: 1.8rem; } .guide .tree { gap: .3rem; } .guide .tree a { background: var(--deck); font-size: .9rem; } .tree { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: .4rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--rule); } .tree h3 { flex-basis: 100%; margin-top: .5rem; } .tree [data-nav] { background: var(--deck); }
   .field { flex-basis: 9.5rem; } .field.short { flex: 1 1 7rem; }
 }
 @media (max-width: 42rem) {
   .bar { gap: .5rem; padding-block: .5rem; } .brand { display: none; } .bar button, .menu summary { padding-inline: .6rem; }
   .ranges { padding: .8rem; } .range { grid-template-columns: 1fr auto 2.4rem; } .range-name { grid-area: 1 / 1; } .range-value { grid-area: 1 / 2; } .range-check { grid-area: 1 / 3; } .track { grid-area: 2 / 1 / 3 / 4; height: 1.6rem; } .range + .range { margin-top: .5rem; }
   .share svg { width: 3rem; }
+  .word { display: none; } .sign { display: inline; font-size: 1.15rem; line-height: 1; } .terms div { grid-template-columns: 1fr; }
   .chain { padding: .7rem .8rem; } .link { grid-template-columns: 1fr auto; } .link .track { grid-area: 2 / 1 / 3 / 3; height: 1.3rem; } .link-value { min-width: 0; }
 }
